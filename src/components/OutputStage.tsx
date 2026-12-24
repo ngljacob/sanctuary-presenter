@@ -1,0 +1,898 @@
+import React, { useEffect, useRef } from 'react';
+import { THEME_BY_ID } from '../data/themes';
+import {
+  LiveOutputSnapshot,
+  OutputRole,
+  ResolvedSlide,
+  VideoSeekCommand,
+  ViewerAdjustments,
+} from '../types/presentation';
+import { ChoirStaff } from './ChoirStaff';
+import { LiveClock } from './LiveClock';
+import {
+  resolveSlideFontCss,
+  SermonGraphicSvg,
+  SlideDividerElement,
+  SlideFrameBorderElement,
+} from './SermonElements';
+import { ThemeMotif } from './ThemeMotif';
+
+interface OutputStageProps {
+  role: OutputRole;
+  snapshot: LiveOutputSnapshot;
+  isPreview?: boolean;
+  /** Optional Web Audio output device ID (e.g. laptop headphone jack / USB sound mixer) */
+  audioSinkId?: string;
+  onVideoProgress?: (currentTime: number, duration: number) => void;
+}
+
+const EmptyCrossMark: React.FC<{ color: string }> = ({ color }) => (
+  <svg
+    className="stage-logo-cross"
+    viewBox="0 0 80 100"
+    fill="none"
+    aria-hidden="true"
+  >
+    <line
+      x1="40"
+      y1="8"
+      x2="40"
+      y2="92"
+      stroke={color}
+      strokeWidth="6"
+      strokeLinecap="round"
+    />
+    <line
+      x1="14"
+      y1="34"
+      x2="66"
+      y2="34"
+      stroke={color}
+      strokeWidth="6"
+      strokeLinecap="round"
+    />
+  </svg>
+);
+
+const SyncedVideoPlayer: React.FC<{
+  src: string;
+  isPlaying: boolean;
+  volume: number;
+  muted: boolean;
+  audioSinkId?: string;
+  startTime?: number;
+  seekCommand?: VideoSeekCommand | null;
+  label?: string;
+  onProgress?: (currentTime: number, duration: number) => void;
+}> = ({
+  src,
+  isPlaying,
+  volume,
+  muted,
+  audioSinkId,
+  startTime = 0,
+  seekCommand,
+  label,
+  onProgress,
+}) => {
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const lastAppliedSeq = useRef<number>(-1);
+
+  useEffect(() => {
+    const el = videoRef.current;
+    if (!el) return;
+    el.muted = muted;
+    el.volume = Math.max(0, Math.min(1, volume / 100));
+  }, [muted, volume]);
+
+  useEffect(() => {
+    const el = videoRef.current as (HTMLVideoElement & { setSinkId?: (id: string) => Promise<void> }) | null;
+    if (!el || !audioSinkId || typeof el.setSinkId !== 'function') return;
+    void el.setSinkId(audioSinkId).catch(() => {
+      // Ignore if selected device is no longer connected
+    });
+  }, [audioSinkId, src]);
+
+  useEffect(() => {
+    const el = videoRef.current;
+    if (!el || !seekCommand) return;
+    if (seekCommand.seq === lastAppliedSeq.current) return;
+    lastAppliedSeq.current = seekCommand.seq;
+    const applySeek = () => {
+      const maxTime = Number.isFinite(el.duration) && el.duration > 0 ? el.duration : seekCommand.time;
+      const clamped = Math.max(0, Math.min(seekCommand.time, maxTime));
+      try {
+        el.currentTime = clamped;
+      } catch {
+        // Ignore seek errors before metadata loads
+      }
+    };
+    if (el.readyState >= 1) {
+      applySeek();
+    } else {
+      el.addEventListener('loadedmetadata', applySeek, { once: true });
+    }
+  }, [seekCommand, src]);
+
+  useEffect(() => {
+    const el = videoRef.current;
+    if (!el) return;
+    if (isPlaying) {
+      void el.play().catch(() => {
+        // Ignore autoplay rejection if browser hasn't been interacted with
+      });
+    } else {
+      el.pause();
+    }
+  }, [isPlaying, src]);
+
+  const reportProgress = () => {
+    const el = videoRef.current;
+    if (el && onProgress && Number.isFinite(el.duration) && el.duration > 0) {
+      onProgress(el.currentTime, el.duration);
+    }
+  };
+
+  const handleLoadedMetadata = () => {
+    const el = videoRef.current;
+    if (!el) return;
+    if (seekCommand && seekCommand.seq !== lastAppliedSeq.current) {
+      lastAppliedSeq.current = seekCommand.seq;
+      el.currentTime = Math.max(0, Math.min(seekCommand.time, el.duration || seekCommand.time));
+    } else if (startTime > 0 && el.currentTime < 0.5) {
+      el.currentTime = Math.max(0, Math.min(startTime, el.duration || startTime));
+    }
+    reportProgress();
+  };
+
+  return (
+    <div className="stage-surface stage-video-surface">
+      <video
+        ref={videoRef}
+        key={src}
+        src={src}
+        className="stage-video-element"
+        muted={muted}
+        playsInline
+        preload="auto"
+        onLoadedMetadata={handleLoadedMetadata}
+        onDurationChange={reportProgress}
+        onSeeked={reportProgress}
+        onTimeUpdate={reportProgress}
+      />
+      {!isPlaying && label && (
+        <div className="stage-video-paused-pill">PAUSED · {label}</div>
+      )}
+    </div>
+  );
+};
+
+const CongregationSlideView: React.FC<{
+  resolved: ResolvedSlide | null;
+  themeId: LiveOutputSnapshot['themeId'];
+  subtleMotion: boolean;
+  clearText: boolean;
+  logoImageUrl: string | null;
+  useLogoOnProgramCards: boolean;
+  viewerAdjust: ViewerAdjustments;
+}> = ({
+  resolved,
+  themeId,
+  subtleMotion,
+  clearText,
+  logoImageUrl,
+  useLogoOnProgramCards,
+  viewerAdjust,
+}) => {
+  const effectiveThemeId = resolved?.slide.themeId ?? resolved?.itemThemeId ?? themeId;
+  const theme = THEME_BY_ID[effectiveThemeId] ?? THEME_BY_ID[themeId];
+  const slide = resolved?.slide ?? null;
+  const isProgramCard = resolved?.itemType === 'program-card';
+  const isScriptureOrSermon =
+    resolved?.itemType === 'scripture' ||
+    resolved?.itemType === 'sermon' ||
+    resolved?.itemType === 'welcome';
+
+  const padX =
+    viewerAdjust.margins === 'compact'
+      ? '4cqw'
+      : viewerAdjust.margins === 'wide'
+        ? '14cqw'
+        : '8cqw';
+  const justify =
+    viewerAdjust.verticalAlign === 'top'
+      ? 'flex-start'
+      : viewerAdjust.verticalAlign === 'bottom'
+        ? 'flex-end'
+        : 'center';
+
+  const slideStyle = slide?.style;
+  const elements = slide?.elements;
+  const effectiveTextColor = slideStyle?.textColor || theme.textColor;
+  const effectiveAccentColor = slideStyle?.accentColor || theme.accentColor;
+  const customFontCss = resolveSlideFontCss(slideStyle?.fontFamily);
+  const textAlign = slideStyle?.textAlign ?? 'center';
+  const alignItems =
+    textAlign === 'left' ? 'flex-start' : textAlign === 'right' ? 'flex-end' : 'center';
+  const headingScale = ((slideStyle?.headingScale ?? 100) / 100) * (viewerAdjust.textScale / 100);
+  const bodyScale = ((slideStyle?.bodyScale ?? 100) / 100) * (viewerAdjust.textScale / 100);
+
+  return (
+    <div
+      className={`stage-surface stage-congregation ${
+        slideStyle?.textShadow ? 'stage-has-shadow' : ''
+      }`}
+      style={
+        {
+          background: slide?.imageUrl && !clearText ? '#000000' : theme.backgroundCss,
+          color: effectiveTextColor,
+          paddingLeft: padX,
+          paddingRight: padX,
+          '--viewer-text-scale': viewerAdjust.textScale / 100,
+          '--slide-heading-scale': headingScale,
+          '--slide-body-scale': bodyScale,
+          '--theme-text-shadow': theme.textShadowCss,
+          '--theme-heading-font': customFontCss ?? theme.headingFontCss,
+          '--theme-body-font': customFontCss ?? theme.bodyFontCss,
+        } as React.CSSProperties
+      }
+    >
+      {(!slide?.imageUrl || clearText) && !slide?.backgroundImageUrl && (
+        <ThemeMotif theme={theme} subtleMotion={subtleMotion} />
+      )}
+
+      {slide?.backgroundImageUrl && !slide?.imageUrl && (
+        <>
+          <img
+            src={slide.backgroundImageUrl}
+            alt=""
+            className="stage-bg-photo"
+            aria-hidden="true"
+          />
+          <div
+            className="stage-bg-photo-scrim"
+            style={{
+              backgroundColor: `rgba(0, 0, 0, ${
+                Math.max(0, Math.min(85, slide.backgroundDim ?? 45)) / 100
+              })`,
+            }}
+            aria-hidden="true"
+          />
+        </>
+      )}
+
+      {!clearText && elements?.showFrameBorder && !slide?.imageUrl && (
+        <SlideFrameBorderElement color={effectiveAccentColor} />
+      )}
+
+      {!clearText && elements?.icon && elements.iconPosition === 'watermark' && !slide?.imageUrl && (
+        <div className="stage-icon-watermark" aria-hidden="true">
+          <SermonGraphicSvg icon={elements.icon} color={effectiveAccentColor} className="stage-icon-watermark-svg" />
+        </div>
+      )}
+
+      {!clearText && elements?.icon && elements.iconPosition === 'corner' && !slide?.imageUrl && (
+        <div className="stage-icon-corner" aria-hidden="true">
+          <SermonGraphicSvg icon={elements.icon} color={effectiveAccentColor} className="stage-icon-corner-svg" />
+        </div>
+      )}
+
+      {viewerAdjust.bgDim > 0 && !slide?.imageUrl && (
+        <div
+          className="stage-dim-scrim"
+          style={{ backgroundColor: `rgba(0, 0, 0, ${viewerAdjust.bgDim / 100})` }}
+          aria-hidden="true"
+        />
+      )}
+
+      {!clearText && slide?.imageUrl && (
+        <img
+          src={slide.imageUrl}
+          alt={slide.label}
+          className="stage-ppt-image"
+        />
+      )}
+
+      {!clearText && slide && !slide.imageUrl && isProgramCard && (
+        <div className="stage-logo-inner stage-program-card" style={{ justifyContent: justify }}>
+          {logoImageUrl && useLogoOnProgramCards ? (
+            <img
+              src={logoImageUrl}
+              alt="Church logo"
+              className="stage-logo-picture stage-logo-picture--program"
+            />
+          ) : (
+            <EmptyCrossMark color={effectiveAccentColor} />
+          )}
+          <div className="stage-logo-church">{slide.heading}</div>
+          {slide.lines.length > 0 && (
+            <div
+              className="stage-program-subtext"
+              style={{ color: theme.mutedTextColor }}
+            >
+              {slide.lines.map((line, idx) => (
+                <p key={idx} className="stage-line">
+                  {line}
+                </p>
+              ))}
+            </div>
+          )}
+          {slide.footer && (
+            <div
+              className="stage-program-church-footer"
+              style={{ color: effectiveAccentColor }}
+            >
+              {slide.footer}
+            </div>
+          )}
+        </div>
+      )}
+
+      {!clearText && slide && !slide.imageUrl && !isProgramCard && (
+        <div
+          className={`stage-content-frame ${slide.isTitleSlide ? 'stage-content-frame--title' : ''}`}
+          style={{ justifyContent: justify, alignItems, textAlign }}
+        >
+          {elements?.icon && (!elements.iconPosition || elements.iconPosition === 'top') && (
+            <SermonGraphicSvg
+              icon={elements.icon}
+              color={effectiveAccentColor}
+              className="stage-element-top-icon"
+            />
+          )}
+
+          {elements?.badgeText && (
+            <div
+              className="stage-element-badge"
+              style={{
+                borderColor: effectiveAccentColor,
+                color: effectiveAccentColor,
+              }}
+            >
+              {elements.badgeText}
+            </div>
+          )}
+
+          {slide.heading && (
+            <div
+              className={`stage-heading ${slide.isTitleSlide ? 'stage-heading--title-cover' : ''}`}
+              style={{
+                color: slide.isTitleSlide ? effectiveTextColor : effectiveAccentColor,
+                fontFamily: customFontCss,
+                textTransform: slideStyle?.uppercase ? 'uppercase' : undefined,
+                fontStyle: slideStyle?.italic ? 'italic' : undefined,
+              }}
+            >
+              {slide.heading}
+            </div>
+          )}
+
+          {elements?.showDivider && <SlideDividerElement color={effectiveAccentColor} />}
+
+          {slide.dualColumns ? (
+            <div className="stage-dual-bible" style={{ textAlign }}>
+              <div className="stage-dual-col" style={{ alignItems }}>
+                <div
+                  className="stage-dual-version"
+                  style={{
+                    color: effectiveAccentColor,
+                    fontFamily: customFontCss,
+                  }}
+                >
+                  {slide.dualColumns.leftVersion}
+                </div>
+                {slide.dualColumns.leftLines.map((line, idx) => (
+                  <p
+                    key={idx}
+                    className="stage-dual-line"
+                    style={{
+                      fontFamily: customFontCss,
+                      fontWeight:
+                        slideStyle?.bold === true
+                          ? 700
+                          : slideStyle?.bold === false
+                            ? 400
+                            : undefined,
+                      fontStyle: slideStyle?.italic ? 'italic' : undefined,
+                      textTransform: slideStyle?.uppercase ? 'uppercase' : undefined,
+                    }}
+                  >
+                    {line}
+                  </p>
+                ))}
+              </div>
+              <div
+                className="stage-dual-divider"
+                style={{ backgroundColor: effectiveAccentColor }}
+              />
+              <div className="stage-dual-col" style={{ alignItems }}>
+                <div
+                  className="stage-dual-version"
+                  style={{
+                    color: effectiveAccentColor,
+                    fontFamily: customFontCss,
+                  }}
+                >
+                  {slide.dualColumns.rightVersion}
+                </div>
+                {slide.dualColumns.rightLines.map((line, idx) => (
+                  <p
+                    key={idx}
+                    className="stage-dual-line"
+                    style={{
+                      fontFamily: customFontCss,
+                      fontWeight:
+                        slideStyle?.bold === true
+                          ? 700
+                          : slideStyle?.bold === false
+                            ? 400
+                            : undefined,
+                      fontStyle: slideStyle?.italic ? 'italic' : undefined,
+                      textTransform: slideStyle?.uppercase ? 'uppercase' : undefined,
+                    }}
+                  >
+                    {line}
+                  </p>
+                ))}
+              </div>
+            </div>
+          ) : slide.lines.length > 0 ? (
+            <div
+              className={`stage-lines ${
+                isScriptureOrSermon || slide.isTitleSlide
+                  ? 'stage-lines--prose'
+                  : 'stage-lines--lyrics'
+              } ${elements?.showCalloutBox ? 'stage-lines--callout' : ''}`}
+              style={{
+                alignItems,
+                borderLeftColor: elements?.showCalloutBox ? effectiveAccentColor : undefined,
+                background: elements?.showCalloutBox
+                  ? theme.isDark
+                    ? 'rgba(255, 255, 255, 0.08)'
+                    : 'rgba(255, 255, 255, 0.62)'
+                  : undefined,
+              }}
+            >
+              {slide.lines.map((line, idx) => (
+                <p
+                  key={idx}
+                  className="stage-line"
+                  style={{
+                    fontFamily: customFontCss,
+                    fontWeight:
+                      slideStyle?.bold === true
+                        ? 700
+                        : slideStyle?.bold === false
+                          ? 400
+                          : undefined,
+                    fontStyle: slideStyle?.italic ? 'italic' : undefined,
+                    textTransform: slideStyle?.uppercase ? 'uppercase' : undefined,
+                  }}
+                >
+                  {line}
+                </p>
+              ))}
+            </div>
+          ) : null}
+
+          {slide.footer && (
+            <div
+              className="stage-footer"
+              style={{
+                color: theme.mutedTextColor,
+                fontFamily: customFontCss,
+              }}
+            >
+              {slide.footer}
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+};
+
+const StageDisplayView: React.FC<{
+  resolved: ResolvedSlide | null;
+  nextSlide: LiveOutputSnapshot['nextSlide'];
+}> = ({ resolved, nextSlide }) => {
+  const slide = resolved?.slide ?? null;
+
+  return (
+    <div className="stage-surface stage-speaker-display">
+      <div className="stage-sd-topbar">
+        <div className="stage-sd-meta">
+          <span className="stage-sd-pill">STAGE VIEW</span>
+          <span className="stage-sd-title">
+            {resolved ? `${resolved.itemTitle} · ${resolved.slide.label}` : 'Waiting for slide'}
+          </span>
+          {resolved && (
+            <span className="stage-sd-counter">
+              {resolved.slideIndex + 1} / {resolved.totalSlides}
+            </span>
+          )}
+        </div>
+        <LiveClock showSeconds className="stage-sd-clock" />
+      </div>
+
+      <div className="stage-sd-body">
+        <div className="stage-sd-current">
+          <div className="stage-sd-section-label">CURRENT ON TV</div>
+          {slide ? (
+            slide.imageUrl ? (
+              <div className="stage-sd-image-wrap">
+                <img src={slide.imageUrl} alt={slide.label} className="stage-sd-image" />
+              </div>
+            ) : (
+              <div className="stage-sd-current-text">
+                {slide.heading && <div className="stage-sd-heading">{slide.heading}</div>}
+                {slide.lines.map((line, i) => (
+                  <p key={i} className="stage-sd-line">
+                    {line}
+                  </p>
+                ))}
+              </div>
+            )
+          ) : (
+            <div className="stage-sd-empty">No live slide</div>
+          )}
+        </div>
+
+        <div className="stage-sd-sidebar">
+          <div className="stage-sd-card">
+            <div className="stage-sd-section-label">
+              NEXT UP {nextSlide?.isNextItem ? `· ${nextSlide.itemTitle}` : ''}
+            </div>
+            {nextSlide ? (
+              nextSlide.slide.imageUrl ? (
+                <div className="stage-sd-next-image-wrap">
+                  <img
+                    src={nextSlide.slide.imageUrl}
+                    alt={nextSlide.slide.label}
+                    className="stage-sd-image"
+                  />
+                </div>
+              ) : (
+                <div className="stage-sd-next-text">
+                  <div className="stage-sd-next-label">{nextSlide.slide.label}</div>
+                  {nextSlide.slide.lines.slice(0, 3).map((line, i) => (
+                    <p key={i} className="stage-sd-next-line">
+                      {line}
+                    </p>
+                  ))}
+                </div>
+              )
+            ) : (
+              <div className="stage-sd-empty">End of service</div>
+            )}
+          </div>
+
+          <div className="stage-sd-card stage-sd-notes">
+            <div className="stage-sd-section-label">OPERATOR / SPEAKER NOTES</div>
+            <p className="stage-sd-notes-body">
+              {slide?.stageNotes ?? 'No cue notes for this slide.'}
+            </p>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+const ChoirMonitorView: React.FC<{
+  resolved: ResolvedSlide | null;
+  nextSlide: LiveOutputSnapshot['nextSlide'];
+  isPlaying: boolean;
+  volume: number;
+  muted: boolean;
+  audioSinkId?: string;
+  seekCommand: VideoSeekCommand | null;
+  onProgress?: (currentTime: number, duration: number) => void;
+}> = ({ resolved, nextSlide, isPlaying, volume, muted, audioSinkId, seekCommand, onProgress }) => {
+  // When a Choir Notes Video is attached, play it fullscreen on the Choir Monitor
+  // while the TV shows clean matching lyrics!
+  if (resolved?.choirVideoUrl) {
+    return (
+      <div className="stage-surface stage-choir-video-wrap">
+        <SyncedVideoPlayer
+          src={resolved.choirVideoUrl}
+          isPlaying={isPlaying}
+          volume={volume}
+          muted={muted}
+          audioSinkId={audioSinkId}
+          startTime={resolved.choirVideoStartTime}
+          seekCommand={seekCommand}
+          label={resolved.choirVideoFileName ?? resolved.itemTitle}
+          onProgress={onProgress}
+        />
+        <div className="stage-choir-video-hud">
+          <span className="stage-choir-pill">CHOIR NOTES VIDEO</span>
+          <span className="stage-choir-video-part">
+            TV Lyric: [{resolved.slide.label}] {resolved.slide.lines[0] ?? ''}
+          </span>
+        </div>
+      </div>
+    );
+  }
+
+  const slide = resolved?.slide ?? null;
+  const cue = slide?.choirCue;
+
+  return (
+    <div className="stage-surface stage-choir-display">
+      <div className="stage-choir-topbar">
+        <div className="stage-choir-title-group">
+          <span className="stage-choir-pill">CHOIR NOTES</span>
+          <span className="stage-choir-song">
+            {resolved ? resolved.itemTitle : 'No active song'}
+          </span>
+          {slide && <span className="stage-choir-part">{slide.label}</span>}
+        </div>
+        <div className="stage-choir-music-meta">
+          {cue ? (
+            <>
+              <span>{cue.keySignature}</span>
+              <span>·</span>
+              <span>{cue.tempo}</span>
+              <span>·</span>
+              <span>{cue.measureRange}</span>
+              <span className="stage-choir-dyn">{cue.dynamics}</span>
+            </>
+          ) : (
+            <span>Attach Choir Notes Video (.mp4)</span>
+          )}
+        </div>
+      </div>
+
+      <div className="stage-choir-main">
+        {cue ? (
+          <div className="stage-choir-staff-box">
+            <ChoirStaff cue={cue} />
+            <div className="stage-choir-cue-bar">
+              <span className="stage-choir-cue-tag">CUE</span>
+              <span>{cue.vocalCue}</span>
+            </div>
+          </div>
+        ) : (
+          <div className="stage-choir-no-sheet">
+            <span>Attach a Choir Notes Video (.mp4) to display sheet music video here</span>
+          </div>
+        )}
+
+        <div className="stage-choir-lyrics">
+          {slide?.lines.map((line, idx) => (
+            <p key={idx} className="stage-choir-lyric-line">
+              {line}
+            </p>
+          ))}
+        </div>
+      </div>
+
+      <div className="stage-choir-footer">
+        <span className="stage-choir-next-tag">NEXT:</span>
+        <span className="stage-choir-next-preview">
+          {nextSlide
+            ? `[${nextSlide.slide.label}] ${nextSlide.slide.lines[0] ?? ''}`
+            : 'End of service'}
+        </span>
+      </div>
+    </div>
+  );
+};
+
+export const OutputStage: React.FC<OutputStageProps> = ({
+  role,
+  snapshot,
+  isPreview = false,
+  audioSinkId,
+  onVideoProgress,
+}) => {
+  const theme = THEME_BY_ID[snapshot.themeId];
+  // Single-audio-source architecture for church setups where the sound system connects to the laptop:
+  // ONLY the Operator Console preview plays audio (so audio ALWAYS works with zero echo even before
+  // external outputs are opened, and external TV/Monitor windows stay silently in sync).
+  const isExternalOutput = !isPreview;
+
+  // Emergency overrides apply reliably across screens
+  if (snapshot.emergency === 'black') {
+    return (
+      <div className="stage-viewport">
+        <div className="stage-surface stage-black" aria-label="Black screen" />
+      </div>
+    );
+  }
+
+  if (snapshot.emergency === 'logo') {
+    const isFullScreenLogo =
+      Boolean(snapshot.logoImageUrl) && snapshot.logoDisplayMode === 'fullscreen';
+
+    return (
+      <div className="stage-viewport">
+        <div
+          className="stage-surface stage-logo"
+          style={
+            {
+              background: theme.backgroundCss,
+              color: theme.textColor,
+              '--theme-text-shadow': theme.textShadowCss,
+              '--theme-heading-font': theme.headingFontCss,
+              '--theme-body-font': theme.bodyFontCss,
+            } as React.CSSProperties
+          }
+        >
+          <ThemeMotif theme={theme} subtleMotion={snapshot.subtleMotion} />
+          {isFullScreenLogo ? (
+            <img
+              src={snapshot.logoImageUrl!}
+              alt={snapshot.churchName}
+              className="stage-logo-fullscreen-img"
+            />
+          ) : (
+            <div className="stage-logo-inner">
+              {snapshot.logoImageUrl ? (
+                <img
+                  src={snapshot.logoImageUrl}
+                  alt={snapshot.churchName}
+                  className="stage-logo-picture"
+                />
+              ) : (
+                <EmptyCrossMark color={theme.accentColor} />
+              )}
+              <div className="stage-logo-church">{snapshot.churchName}</div>
+              <div
+                className="stage-logo-sub"
+                style={{ color: theme.mutedTextColor }}
+              >
+                Worship · Word · Fellowship
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  if (snapshot.emergency === 'clear-text') {
+    return (
+      <div className="stage-viewport">
+        <CongregationSlideView
+          resolved={role === 'tv' ? snapshot.tvSlide : snapshot.monitorSlide}
+          themeId={snapshot.themeId}
+          subtleMotion={snapshot.subtleMotion}
+          clearText
+          logoImageUrl={snapshot.logoImageUrl}
+          useLogoOnProgramCards={snapshot.useLogoOnProgramCards}
+          viewerAdjust={snapshot.viewerAdjust}
+        />
+      </div>
+    );
+  }
+
+  // Normal live routing based on ScreenMode
+  if (role === 'tv') {
+    // Fullscreen video item (e.g. Opening Song or video Hymn): Laptop TV preview outputs audio cleanly!
+    if (snapshot.tvSlide?.videoUrl) {
+      return (
+        <div className="stage-viewport">
+          <SyncedVideoPlayer
+            src={snapshot.tvSlide.videoUrl}
+            isPlaying={snapshot.isPlaying}
+            volume={snapshot.volume}
+            muted={isExternalOutput || snapshot.isMuted}
+            audioSinkId={audioSinkId}
+            startTime={snapshot.tvSlide.videoStartTime}
+            seekCommand={snapshot.videoSeek}
+            label={snapshot.tvSlide.videoFileName ?? snapshot.tvSlide.itemTitle}
+            onProgress={onVideoProgress}
+          />
+        </div>
+      );
+    }
+
+    return (
+      <div className="stage-viewport">
+        <CongregationSlideView
+          resolved={snapshot.tvSlide}
+          themeId={snapshot.themeId}
+          subtleMotion={snapshot.subtleMotion}
+          clearText={false}
+          logoImageUrl={snapshot.logoImageUrl}
+          useLogoOnProgramCards={snapshot.useLogoOnProgramCards}
+          viewerAdjust={snapshot.viewerAdjust}
+        />
+      </div>
+    );
+  }
+
+  // Monitor (Choir) output switches cleanly based on mode
+  if (snapshot.mode === 'stage') {
+    return (
+      <div className="stage-viewport">
+        <StageDisplayView resolved={snapshot.tvSlide} nextSlide={snapshot.nextSlide} />
+      </div>
+    );
+  }
+
+  if (snapshot.mode === 'choir') {
+    return (
+      <div className="stage-viewport">
+        <ChoirMonitorView
+          resolved={snapshot.tvSlide}
+          nextSlide={snapshot.nextSlide}
+          isPlaying={snapshot.isPlaying}
+          volume={snapshot.volume}
+          // Choir Notes Video plays audio cleanly from the Laptop Operator Console (zero echo!)
+          muted={isExternalOutput || snapshot.isMuted}
+          audioSinkId={audioSinkId}
+          seekCommand={snapshot.videoSeek}
+          onProgress={onVideoProgress}
+        />
+      </div>
+    );
+  }
+
+  if (snapshot.mode === 'separate') {
+    if (snapshot.monitorSlide?.videoUrl) {
+      const tvAlsoPlayingVideo = Boolean(snapshot.tvSlide?.videoUrl);
+      return (
+        <div className="stage-viewport">
+          <SyncedVideoPlayer
+            src={snapshot.monitorSlide.videoUrl}
+            isPlaying={snapshot.isPlaying}
+            volume={snapshot.volume}
+            muted={isExternalOutput || snapshot.isMuted || tvAlsoPlayingVideo}
+            audioSinkId={audioSinkId}
+            startTime={snapshot.monitorSlide.videoStartTime}
+            seekCommand={snapshot.videoSeek}
+            label={snapshot.monitorSlide.videoFileName ?? snapshot.monitorSlide.itemTitle}
+            onProgress={onVideoProgress}
+          />
+        </div>
+      );
+    }
+    return (
+      <div className="stage-viewport">
+        <CongregationSlideView
+          resolved={snapshot.monitorSlide}
+          themeId={snapshot.themeId}
+          subtleMotion={snapshot.subtleMotion}
+          clearText={false}
+          logoImageUrl={snapshot.logoImageUrl}
+          useLogoOnProgramCards={snapshot.useLogoOnProgramCards}
+          viewerAdjust={snapshot.viewerAdjust}
+        />
+      </div>
+    );
+  }
+
+  // mode === 'same': if TV has a fullscreen video, mirror it muted on Monitor (zero echo!)
+  if (snapshot.tvSlide?.videoUrl) {
+    return (
+      <div className="stage-viewport">
+        <SyncedVideoPlayer
+          src={snapshot.tvSlide.videoUrl}
+          isPlaying={snapshot.isPlaying}
+          volume={snapshot.volume}
+          muted
+          startTime={snapshot.tvSlide.videoStartTime}
+          seekCommand={snapshot.videoSeek}
+          label={snapshot.tvSlide.videoFileName ?? snapshot.tvSlide.itemTitle}
+        />
+      </div>
+    );
+  }
+
+  return (
+    <div className="stage-viewport">
+      <CongregationSlideView
+        resolved={snapshot.tvSlide}
+        themeId={snapshot.themeId}
+        subtleMotion={snapshot.subtleMotion}
+        clearText={false}
+        logoImageUrl={snapshot.logoImageUrl}
+        useLogoOnProgramCards={snapshot.useLogoOnProgramCards}
+        viewerAdjust={snapshot.viewerAdjust}
+      />
+    </div>
+  );
+};

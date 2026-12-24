@@ -1,0 +1,345 @@
+import React, { useState } from 'react';
+import {
+  Cable,
+  Check,
+  Copy,
+  KeyRound,
+  Power,
+  Radio,
+  RefreshCw,
+  ShieldCheck,
+  Smartphone,
+  Wifi,
+  X,
+} from 'lucide-react';
+import { RemoteNetworkOption, RemoteServerStatus } from '../types/presentation';
+
+interface PhoneRemoteModalProps {
+  status: RemoteServerStatus | null;
+  busy: boolean;
+  onStart: () => void;
+  onStop: () => void;
+  onRefresh: () => void;
+  onSelectAddress: (address: string) => void;
+  onAllowFirewall: () => Promise<{ ok: boolean; message: string }>;
+  onTogglePin: (requirePin: boolean) => void;
+  onRegeneratePin: () => void;
+  onClose: () => void;
+}
+
+function getNetworkKindLabel(kind: RemoteNetworkOption['kind']): string {
+  switch (kind) {
+    case 'usb':
+      return 'USB Cable';
+    case 'hotspot':
+      return 'Hotspot';
+    case 'wifi':
+      return 'Wi-Fi';
+    case 'ethernet':
+      return 'Ethernet';
+    default:
+      return 'Network';
+  }
+}
+
+export const PhoneRemoteModal: React.FC<PhoneRemoteModalProps> = ({
+  status,
+  busy,
+  onStart,
+  onStop,
+  onRefresh,
+  onSelectAddress,
+  onAllowFirewall,
+  onTogglePin,
+  onRegeneratePin,
+  onClose,
+}) => {
+  const [copiedUrl, setCopiedUrl] = useState(false);
+  const [fwBusy, setFwBusy] = useState(false);
+  const [fwFeedback, setFwFeedback] = useState<{ ok: boolean; message: string } | null>(null);
+
+  const isRunning = Boolean(status?.running);
+  const displayUrl = status?.primaryUrl ?? null;
+
+  const handleCopyUrl = async () => {
+    const target = status?.connectUrl || status?.primaryUrl;
+    if (!target) return;
+    try {
+      await navigator.clipboard.writeText(target);
+      setCopiedUrl(true);
+      window.setTimeout(() => setCopiedUrl(false), 1800);
+    } catch {
+      // Ignore clipboard permission errors
+    }
+  };
+
+  const handleAllowFirewall = async () => {
+    setFwBusy(true);
+    setFwFeedback(null);
+    try {
+      const res = await onAllowFirewall();
+      setFwFeedback(res);
+    } catch (err) {
+      setFwFeedback({
+        ok: false,
+        message: err instanceof Error ? err.message : 'Could not update Windows Firewall.',
+      });
+    } finally {
+      setFwBusy(false);
+    }
+  };
+
+  return (
+    <div className="modal-backdrop" onClick={onClose}>
+      <div
+        className="modal-card phone-remote-modal"
+        onClick={(e) => e.stopPropagation()}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="phone-remote-title"
+      >
+        <div className="modal-header">
+          <div>
+            <h2 id="phone-remote-title" className="gallery-title">
+              <Smartphone size={17} className="gallery-title-icon" />
+              Phone Remote Control
+            </h2>
+            <p className="modal-subtitle">
+              Control slides, hymns, Choir clicker, Play/Pause, Black &amp; Logo from your phone via{' '}
+              <strong>USB Cable</strong>, <strong>Phone Hotspot</strong> (no Wi-Fi needed), or{' '}
+              <strong>Church Wi-Fi</strong>.
+            </p>
+          </div>
+          <button type="button" className="icon-btn" onClick={onClose} aria-label="Close">
+            <X size={18} />
+          </button>
+        </div>
+
+        <div className="modal-body phone-remote-body">
+          {/* Top Power & Status Bar */}
+          <div className={`phone-remote-status-bar ${isRunning ? 'is-on' : ''}`}>
+            <div className="phone-remote-status-info">
+              <Wifi size={16} />
+              <div>
+                <strong>
+                  {isRunning
+                    ? `Phone Remote Active · ${status?.connectedClients ?? 0} ${
+                        status?.connectedClients === 1 ? 'phone' : 'phones'
+                      } connected`
+                    : 'Phone Remote is Off'}
+                </strong>
+                <span>
+                  {isRunning
+                    ? 'Scan the QR code below with your phone camera, or plug in a USB cable and refresh.'
+                    : 'Turn on Phone Remote to generate a QR code and local link.'}
+                </span>
+              </div>
+            </div>
+
+            <div className="phone-remote-status-actions">
+              {isRunning && (
+                <button
+                  type="button"
+                  className="btn btn--secondary btn--sm"
+                  disabled={busy}
+                  onClick={onRefresh}
+                  title="Re-scan USB Tethering, Hotspot, and Wi-Fi connections"
+                >
+                  <RefreshCw size={13} />
+                  Refresh Network / USB
+                </button>
+              )}
+              <button
+                type="button"
+                className={`btn btn--sm ${isRunning ? 'btn--secondary' : 'btn--primary'}`}
+                disabled={busy}
+                onClick={isRunning ? onStop : onStart}
+              >
+                <Power size={13} />
+                {busy ? 'Please wait...' : isRunning ? 'Turn Off' : 'Turn On Phone Remote'}
+              </button>
+            </div>
+          </div>
+
+          {status?.error && (
+            <div className="import-error-bar">
+              <span>{status.error}</span>
+            </div>
+          )}
+
+          {isRunning && status && (
+            <>
+              {/* Windows Firewall 1-Click Unblock Bar */}
+              <div className="phone-remote-firewall-bar">
+                <div className="phone-remote-firewall-info">
+                  <ShieldCheck size={15} />
+                  <span>
+                    <strong>Phone says &ldquo;This site can&rsquo;t be reached&rdquo;?</strong>{' '}
+                    Windows Firewall often blocks port {status.port} on Public Wi-Fi or Hotspot.
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  className="btn btn--primary btn--xs"
+                  disabled={fwBusy}
+                  onClick={() => void handleAllowFirewall()}
+                >
+                  <ShieldCheck size={12} />
+                  {fwBusy ? 'Allowing...' : 'Allow in Windows Firewall'}
+                </button>
+              </div>
+
+              {fwFeedback && (
+                <div
+                  className={`phone-remote-fw-msg ${
+                    fwFeedback.ok ? 'phone-remote-fw-msg--ok' : 'phone-remote-fw-msg--warn'
+                  }`}
+                >
+                  {fwFeedback.message}
+                </div>
+              )}
+
+              <div className="phone-remote-grid">
+                {/* Left: Scannable QR Code */}
+                <div className="phone-remote-qr-box">
+                  {status.qrDataUrl ? (
+                    <img
+                      src={status.qrDataUrl}
+                      alt="QR code to open Sanctuary Phone Remote"
+                      className="phone-remote-qr-img"
+                    />
+                  ) : (
+                    <div className="phone-remote-qr-placeholder">Generating QR...</div>
+                  )}
+                  <span className="phone-remote-qr-caption">
+                    Point your phone camera here &amp; tap the link
+                  </span>
+                </div>
+
+                {/* Right: Connection Adapter Selector, Direct Link, PIN security */}
+                <div className="phone-remote-details">
+                  {/* Detected Network Adapters (USB / Hotspot / Wi-Fi) */}
+                  {status.networks && status.networks.length > 0 && (
+                    <div className="phone-remote-section">
+                      <div className="field-label">
+                        Active Connection ({status.networks.length} detected — click to switch QR)
+                      </div>
+                      <div className="phone-remote-networks">
+                        {status.networks.map((net) => {
+                          const isSelected = status.selectedAddress === net.address;
+                          return (
+                            <button
+                              key={net.address}
+                              type="button"
+                              className={`phone-remote-net-chip ${isSelected ? 'active' : ''}`}
+                              onClick={() => onSelectAddress(net.address)}
+                              title={`${net.interfaceName} (${net.url})`}
+                            >
+                              {net.kind === 'usb' ? (
+                                <Cable size={12} />
+                              ) : net.kind === 'hotspot' ? (
+                                <Radio size={12} />
+                              ) : (
+                                <Wifi size={12} />
+                              )}
+                              <span>{getNetworkKindLabel(net.kind)}</span>
+                              <code>{net.address}</code>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+
+                  <div className="phone-remote-section">
+                    <div className="field-label">Or open this address on your phone browser</div>
+                    <div className="phone-remote-url-row">
+                      <code className="phone-remote-url">
+                        {displayUrl ?? 'Connect USB, Hotspot, or Wi-Fi and click Refresh'}
+                      </code>
+                      <button
+                        type="button"
+                        className="btn btn--secondary btn--xs"
+                        onClick={() => void handleCopyUrl()}
+                      >
+                        {copiedUrl ? <Check size={12} /> : <Copy size={12} />}
+                        {copiedUrl ? 'Copied' : 'Copy'}
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="phone-remote-section phone-remote-pin-card">
+                    <div className="phone-remote-pin-head">
+                      <span className="phone-remote-pin-title">
+                        <KeyRound size={13} />
+                        Operator PIN Protection
+                      </span>
+                      <label className="scanner-mini-check">
+                        <input
+                          type="checkbox"
+                          checked={status.requirePin}
+                          onChange={(e) => onTogglePin(e.target.checked)}
+                        />
+                        Require PIN
+                      </label>
+                    </div>
+
+                    {status.requirePin ? (
+                      <div className="phone-remote-pin-row">
+                        <span className="phone-remote-pin-digits">{status.pin}</span>
+                        <button
+                          type="button"
+                          className="btn btn--secondary btn--xs"
+                          onClick={onRegeneratePin}
+                          title="Generate a new 4-digit PIN (disconnects previous phones)"
+                        >
+                          <RefreshCw size={12} />
+                          New PIN
+                        </button>
+                      </div>
+                    ) : (
+                      <div className="phone-remote-alt-urls">
+                        Anyone connected to this link can control Sanctuary without a PIN.
+                      </div>
+                    )}
+                    <div className="phone-remote-alt-urls">
+                      Scanning the QR code fills the PIN automatically in one tap.
+                    </div>
+                  </div>
+
+                  <div className="phone-remote-tips">
+                    <strong>Ways to Connect (With or Without Wi-Fi):</strong>
+                    <ul>
+                      <li>
+                        <strong>USB Cable (Zero Wi-Fi):</strong> Plug phone into laptop with a USB
+                        cable &rarr; turn on <strong>USB Tethering</strong> on your phone &rarr;
+                        click <strong>Refresh Network / USB</strong> &rarr; scan QR.
+                      </li>
+                      <li>
+                        <strong>Phone Hotspot (No Church Wi-Fi, No Mobile Data needed):</strong> Turn
+                        on Phone Hotspot (mobile data can be OFF) &rarr; connect laptop to it &rarr;
+                        click <strong>Refresh Network / USB</strong> &rarr; scan QR.
+                      </li>
+                      <li>
+                        <strong>Church Wi-Fi:</strong> Connect both to the same Wi-Fi. If still
+                        blocked after allowing Windows Firewall, your church router has device
+                        isolation &mdash; use <strong>Hotspot</strong> or <strong>USB Cable</strong>{' '}
+                        instead.
+                      </li>
+                    </ul>
+                  </div>
+                </div>
+              </div>
+            </>
+          )}
+        </div>
+
+        <div className="modal-footer">
+          <button type="button" className="btn btn--primary" onClick={onClose}>
+            Done
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+};

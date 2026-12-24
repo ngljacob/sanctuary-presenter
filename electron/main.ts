@@ -1,0 +1,714 @@
+import { app, BrowserWindow, dialog, ipcMain, net, protocol, shell } from 'electron';
+import { execFile } from 'child_process';
+import fs from 'fs';
+import path from 'path';
+import { Readable } from 'stream';
+import { pathToFileURL } from 'url';
+import { DisplayManager, getPreloadPath } from './displayManager';
+import { importDocumentFile } from './documentImporter';
+import { importPowerPointFile } from './pptImporter';
+import { PhoneRemoteServer, RemoteStatePayload } from './remoteServer';
+import { DisplayAssignments, OutputRole } from './types';
+
+// Ensure video & audio playback never gets blocked by Chromium's autoplay policy during worship
+app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
+
+protocol.registerSchemesAsPrivileged([
+  {
+    scheme: 'sanctuary-media',
+    privileges: {
+      standard: true,
+      secure: true,
+      supportFetchAPI: true,
+      stream: true,
+      bypassCSP: true,
+    },
+  },
+]);
+
+let operatorWindow: BrowserWindow | null = null;
+let displayManager: DisplayManager | null = null;
+let phoneRemoteServer: PhoneRemoteServer | null = null;
+let latestLiveSnapshot: unknown = null;
+
+const isDev = !app.isPackaged && (process.argv.includes('--dev') || Boolean(process.env.SANCTUARY_DEV_URL));
+const DEV_SERVER_URL = process.env.SANCTUARY_DEV_URL || 'http://localhost:5173';
+
+function getAppUrl(hashRoute = ''): string {
+  if (isDev && !app.isPackaged) {
+    return hashRoute ? `${DEV_SERVER_URL}/#${hashRoute}` : DEV_SERVER_URL;
+  }
+  const indexFile = path.join(__dirname, '..', 'dist', 'index.html');
+  const fileUrl = pathToFileURL(indexFile).toString();
+  return hashRoute ? `${fileUrl}#${hashRoute}` : fileUrl;
+}
+
+function createOperatorWindow(): void {
+  const iconCandidate = path.join(__dirname, '..', 'build', 'icon.png');
+  operatorWindow = new BrowserWindow({
+    width: 1380,
+    height: 860,
+    minWidth: 1080,
+    minHeight: 680,
+    title: 'Sanctuary — Operator Console',
+    icon: fs.existsSync(iconCandidate) ? iconCandidate : undefined,
+    backgroundColor: '#0F1115',
+    autoHideMenuBar: true,
+    webPreferences: {
+      preload: getPreloadPath(),
+      contextIsolation: true,
+      nodeIntegration: false,
+    },
+  });
+
+  operatorWindow.on('closed', () => {
+    operatorWindow = null;
+    displayManager?.dispose();
+    void phoneRemoteServer?.stop();
+  });
+
+  void operatorWindow.loadURL(getAppUrl(''));
+}
+
+function registerIpcHandlers(): void {
+  ipcMain.handle('sanctuary:get-display-status', () => {
+    return displayManager?.getStatus() ?? null;
+  });
+
+  ipcMain.handle(
+    'sanctuary:set-display-assignments',
+    (_event, partial: Partial<DisplayAssignments>) => {
+      return displayManager?.setAssignments(partial) ?? null;
+    }
+  );
+
+  ipcMain.handle('sanctuary:swap-displays', () => {
+    return displayManager?.swapDisplays() ?? null;
+  });
+
+  ipcMain.handle('sanctuary:set-outputs-live', (_event, active: boolean) => {
+    const status = displayManager?.setOutputsLive(active) ?? null;
+    if (active && latestLiveSnapshot) {
+      // Push state right after creation as well (output windows also pull on mount)
+      setTimeout(() => {
+        displayManager?.broadcastToOutputs('sanctuary:state-update', latestLiveSnapshot);
+      }, 250);
+    }
+    return status;
+  });
+
+  ipcMain.handle(
+    'sanctuary:toggle-single-output',
+    (_event, role: OutputRole, active: boolean) => {
+      const status = displayManager?.toggleSingleOutput(role, active) ?? null;
+      if (active && latestLiveSnapshot) {
+        setTimeout(() => {
+          displayManager?.broadcastToOutputs('sanctuary:state-update', latestLiveSnapshot);
+        }, 250);
+      }
+      return status;
+    }
+  );
+
+  ipcMain.handle('sanctuary:identify-displays', () => {
+    displayManager?.identifyDisplays();
+    return true;
+  });
+
+  ipcMain.on('sanctuary:sync-state', (_event, snapshot: unknown) => {
+    latestLiveSnapshot = snapshot;
+    displayManager?.broadcastToOutputs('sanctuary:state-update', snapshot);
+  });
+
+  ipcMain.handle('sanctuary:get-state', () => {
+    return latestLiveSnapshot;
+  });
+
+  ipcMain.handle('sanctuary:remote-get-status', async () => {
+    return phoneRemoteServer?.getStatus() ?? null;
+  });
+
+  ipcMain.handle('sanctuary:remote-start', async () => {
+    return phoneRemoteServer?.start() ?? null;
+  });
+
+  ipcMain.handle('sanctuary:remote-stop', async () => {
+    return phoneRemoteServer?.stop() ?? null;
+  });
+
+  ipcMain.handle('sanctuary:remote-set-require-pin', async (_event, requirePin: boolean) => {
+    return phoneRemoteServer?.setRequirePin(requirePin) ?? null;
+  });
+
+  ipcMain.handle('sanctuary:remote-regenerate-pin', async () => {
+    return phoneRemoteServer?.regeneratePin() ?? null;
+  });
+
+  ipcMain.handle('sanctuary:remote-select-address', async (_event, address: string | null) => {
+    return phoneRemoteServer?.selectAddress(address) ?? null;
+  });
+
+  ipcMain.handle('sanctuary:remote-allow-firewall', async () => {
+    const status = await phoneRemoteServer?.getStatus();
+    const port = status?.port ?? 45678;
+    if (process.platform !== 'win32') {
+      return { ok: true, message: 'No Windows Firewall rule needed on this OS.' };
+    }
+    const ruleName = 'Sanctuary Phone Remote';
+    // Use official Windows UAC elevation prompt to add an inbound TCP rule for Sanctuary's port
+    const psCmd = [
+      `netsh advfirewall firewall delete rule name="${ruleName}" | Out-Null;`,
+      `netsh advfirewall firewall add rule name="${ruleName}" dir=in action=allow protocol=TCP localport=${port} profile=any`,
+    ].join(' ');
+    return new Promise<{ ok: boolean; message: string }>((resolve) => {
+      execFile(
+        'powershell.exe',
+        [
+          '-NoProfile',
+          '-ExecutionPolicy',
+          'Bypass',
+          '-Command',
+          `Start-Process powershell.exe -Verb RunAs -Wait -WindowStyle Hidden -ArgumentList '-NoProfile -ExecutionPolicy Bypass -Command ${psCmd.replace(/'/g, "''")}'`,
+        ],
+        (err) => {
+          if (err) {
+            resolve({
+              ok: false,
+              message:
+                'Windows Firewall permission was cancelled. Click "Allow in Windows Firewall" and choose Yes on the Windows prompt.',
+            });
+            return;
+          }
+          resolve({
+            ok: true,
+            message: `Windows Firewall now allows incoming phone connections on TCP port ${port} (Wi-Fi, Hotspot & USB).`,
+          });
+        }
+      );
+    });
+  });
+
+  ipcMain.on('sanctuary:remote-sync-state', (_event, payload: RemoteStatePayload) => {
+    phoneRemoteServer?.updateState(payload);
+  });
+
+  ipcMain.handle('sanctuary:pick-video-file', async () => {
+    const win = operatorWindow ?? BrowserWindow.getFocusedWindow();
+    const options: Electron.OpenDialogOptions = {
+      title: 'Choose Video File',
+      properties: ['openFile'],
+      filters: [
+        { name: 'Video Files', extensions: ['mp4', 'webm', 'mov', 'm4v', 'mkv'] },
+        { name: 'All Files', extensions: ['*'] },
+      ],
+    };
+    const result = win
+      ? await dialog.showOpenDialog(win, options)
+      : await dialog.showOpenDialog(options);
+    if (result.canceled || result.filePaths.length === 0) return null;
+    const filePath = result.filePaths[0];
+    const encoded = encodeURIComponent(filePath);
+    return {
+      filePath,
+      fileName: path.basename(filePath),
+      mediaUrl: `sanctuary-media://local/?path=${encoded}`,
+    };
+  });
+
+  ipcMain.handle('sanctuary:pick-lyrics-file', async () => {
+    const win = operatorWindow ?? BrowserWindow.getFocusedWindow();
+    const options: Electron.OpenDialogOptions = {
+      title: 'Import Song Lyrics (.txt)',
+      properties: ['openFile'],
+      filters: [
+        { name: 'Text Files', extensions: ['txt', 'md'] },
+        { name: 'All Files', extensions: ['*'] },
+      ],
+    };
+    const result = win
+      ? await dialog.showOpenDialog(win, options)
+      : await dialog.showOpenDialog(options);
+    if (result.canceled || result.filePaths.length === 0) return null;
+    const filePath = result.filePaths[0];
+    const content = fs.readFileSync(filePath, 'utf-8');
+    return {
+      filePath,
+      fileName: path.basename(filePath, path.extname(filePath)),
+      content,
+    };
+  });
+
+  ipcMain.handle('sanctuary:pick-image-file', async () => {
+    const win = operatorWindow ?? BrowserWindow.getFocusedWindow();
+    const options: Electron.OpenDialogOptions = {
+      title: 'Choose Logo Picture',
+      properties: ['openFile'],
+      filters: [
+        { name: 'Image Files', extensions: ['png', 'jpg', 'jpeg', 'webp', 'svg', 'gif'] },
+        { name: 'All Files', extensions: ['*'] },
+      ],
+    };
+    const result = win
+      ? await dialog.showOpenDialog(win, options)
+      : await dialog.showOpenDialog(options);
+    if (result.canceled || result.filePaths.length === 0) return null;
+    const filePath = result.filePaths[0];
+    const encoded = encodeURIComponent(filePath);
+    return {
+      filePath,
+      fileName: path.basename(filePath),
+      mediaUrl: `sanctuary-media://local/?path=${encoded}`,
+    };
+  });
+
+  ipcMain.handle('sanctuary:import-ppt-file', async () => {
+    const win = operatorWindow ?? BrowserWindow.getFocusedWindow();
+    const options: Electron.OpenDialogOptions = {
+      title: 'Import PowerPoint Presentation (.pptx / .ppt)',
+      properties: ['openFile'],
+      filters: [
+        { name: 'PowerPoint Files', extensions: ['pptx', 'ppt'] },
+        { name: 'All Files', extensions: ['*'] },
+      ],
+    };
+    const result = win
+      ? await dialog.showOpenDialog(win, options)
+      : await dialog.showOpenDialog(options);
+    if (result.canceled || result.filePaths.length === 0) return null;
+    const filePath = result.filePaths[0];
+    return importPowerPointFile(filePath, app.getPath('userData'));
+  });
+
+  ipcMain.handle('sanctuary:import-document-file', async () => {
+    const win = operatorWindow ?? BrowserWindow.getFocusedWindow();
+    const options: Electron.OpenDialogOptions = {
+      title: 'Import Song Lyrics from Word, PDF, or Text (.docx, .doc, .pdf, .txt)',
+      properties: ['openFile'],
+      filters: [
+        {
+          name: 'Lyrics Documents (Word, PDF, Text)',
+          extensions: ['docx', 'doc', 'pdf', 'txt', 'md'],
+        },
+        { name: 'Word Documents', extensions: ['docx', 'doc'] },
+        { name: 'PDF Files', extensions: ['pdf'] },
+        { name: 'Text Files', extensions: ['txt', 'md'] },
+        { name: 'All Files', extensions: ['*'] },
+      ],
+    };
+    const result = win
+      ? await dialog.showOpenDialog(win, options)
+      : await dialog.showOpenDialog(options);
+    if (result.canceled || result.filePaths.length === 0) return null;
+    const filePath = result.filePaths[0];
+    return importDocumentFile(filePath);
+  });
+
+  ipcMain.handle('sanctuary:load-bundled-bible', async (_event, version: string) => {
+    const safeVersion = version.replace(/[^a-z0-9_-]/gi, '').toLowerCase();
+    const candidates = [
+      path.join(__dirname, '..', 'dist', 'bibles', `${safeVersion}.json`),
+      path.join(__dirname, '..', 'public', 'bibles', `${safeVersion}.json`),
+    ];
+    for (const candidate of candidates) {
+      if (fs.existsSync(candidate)) {
+        const raw = fs.readFileSync(candidate, 'utf-8').replace(/^\uFEFF/, '');
+        return JSON.parse(raw);
+      }
+    }
+    return null;
+  });
+
+  ipcMain.handle('sanctuary:load-bundled-hymnal', async () => {
+    const candidates = [
+      path.join(__dirname, '..', 'dist', 'hymnal', 'baptist-hymnal.json'),
+      path.join(__dirname, '..', 'public', 'hymnal', 'baptist-hymnal.json'),
+    ];
+    for (const candidate of candidates) {
+      if (fs.existsSync(candidate)) {
+        const raw = fs.readFileSync(candidate, 'utf-8').replace(/^\uFEFF/, '');
+        return JSON.parse(raw);
+      }
+    }
+    return [];
+  });
+
+  ipcMain.handle('sanctuary:load-custom-bible', async (_event, version: string) => {
+    const safeVersion = version.replace(/[^a-z0-9_-]/gi, '').toLowerCase();
+    const filePath = path.join(app.getPath('userData'), 'custom-bibles', `${safeVersion}.json`);
+    if (!fs.existsSync(filePath)) return null;
+    try {
+      const raw = fs.readFileSync(filePath, 'utf-8').replace(/^\uFEFF/, '');
+      return JSON.parse(raw);
+    } catch {
+      return null;
+    }
+  });
+
+  ipcMain.handle('sanctuary:import-custom-bible', async (_event, version: string) => {
+    const win = operatorWindow ?? BrowserWindow.getFocusedWindow();
+    const options: Electron.OpenDialogOptions = {
+      title: `Import Local ${version.toUpperCase()} Bible (.json)`,
+      properties: ['openFile'],
+      filters: [
+        { name: 'Bible JSON Files', extensions: ['json'] },
+        { name: 'All Files', extensions: ['*'] },
+      ],
+    };
+    const result = win
+      ? await dialog.showOpenDialog(win, options)
+      : await dialog.showOpenDialog(options);
+    if (result.canceled || result.filePaths.length === 0) return null;
+
+    const raw = fs.readFileSync(result.filePaths[0], 'utf-8').replace(/^\uFEFF/, '');
+    const parsed = JSON.parse(raw);
+    const safeVersion = version.replace(/[^a-z0-9_-]/gi, '').toLowerCase();
+    const dir = path.join(app.getPath('userData'), 'custom-bibles');
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, `${safeVersion}.json`), JSON.stringify(parsed), 'utf-8');
+    return parsed;
+  });
+
+  ipcMain.handle(
+    'sanctuary:fetch-esv-passage',
+    async (_event, query: string, apiKey: string) => {
+      const cleanKey = apiKey.trim();
+      if (!cleanKey) {
+        throw new Error('Add your free Crossway ESV API token (api.esv.org) in ESV Settings first.');
+      }
+      const params = new URLSearchParams({
+        q: query,
+        'include-passage-references': 'false',
+        'include-verse-numbers': 'true',
+        'include-first-verse-numbers': 'true',
+        'include-footnotes': 'false',
+        'include-footnote-body': 'false',
+        'include-headings': 'false',
+        'include-short-copyright': 'false',
+        'include-copyright': 'false',
+        'indent-paragraphs': '0',
+      });
+      const resp = await net.fetch(`https://api.esv.org/v3/passage/text/?${params.toString()}`, {
+        headers: {
+          Authorization: `Token ${cleanKey}`,
+        },
+      });
+      if (!resp.ok) {
+        if (resp.status === 401 || resp.status === 403) {
+          throw new Error('ESV API token was rejected. Please verify your token from api.esv.org.');
+        }
+        throw new Error(`ESV API request failed (HTTP ${resp.status}).`);
+      }
+      const data = (await resp.json()) as { canonical?: string; passages?: string[] };
+      return {
+        canonical: data.canonical ?? query,
+        text: Array.isArray(data.passages) ? data.passages.join('\n').trim() : '',
+      };
+    }
+  );
+
+  let cachedNivBibleId: string | null = null;
+
+  ipcMain.handle(
+    'sanctuary:fetch-niv-passage',
+    async (_event, passageId: string, apiKey: string, explicitBibleId?: string) => {
+      const cleanKey = apiKey.trim();
+      if (!cleanKey) {
+        throw new Error(
+          'Add your API.Bible key (scripture.api.bible) or import a local NIV JSON file in Bible Setup.'
+        );
+      }
+
+      let bibleId = explicitBibleId?.trim() || cachedNivBibleId;
+      if (!bibleId) {
+        const listResp = await net.fetch(
+          'https://api.scripture.api.bible/v1/bibles?abbreviation=NIV',
+          {
+            headers: {
+              'api-key': cleanKey,
+              Accept: 'application/json',
+            },
+          }
+        );
+        if (!listResp.ok) {
+          if (listResp.status === 401 || listResp.status === 403) {
+            throw new Error(
+              'API.Bible key was rejected. Please verify your key from scripture.api.bible.'
+            );
+          }
+          throw new Error(`Could not list Bibles on API.Bible (HTTP ${listResp.status}).`);
+        }
+        const listJson = (await listResp.json()) as {
+          data?: Array<{ id: string; abbreviation?: string; name?: string }>;
+        };
+        const found = listJson.data?.[0];
+        if (!found?.id) {
+          throw new Error(
+            'Your API.Bible account does not currently have NIV enabled. Enable NIV in your API.Bible dashboard, paste its Bible ID, or import a local NIV JSON file.'
+          );
+        }
+        bibleId = found.id;
+        cachedNivBibleId = bibleId;
+      }
+
+      const params = new URLSearchParams({
+        'content-type': 'text',
+        'include-notes': 'false',
+        'include-titles': 'false',
+        'include-chapter-numbers': 'false',
+        'include-verse-numbers': 'true',
+      });
+      const passageResp = await net.fetch(
+        `https://api.scripture.api.bible/v1/bibles/${encodeURIComponent(bibleId)}/passages/${encodeURIComponent(passageId)}?${params.toString()}`,
+        {
+          headers: {
+            'api-key': cleanKey,
+            Accept: 'application/json',
+          },
+        }
+      );
+      if (!passageResp.ok) {
+        throw new Error(`NIV passage lookup failed (HTTP ${passageResp.status}).`);
+      }
+      const passageData = (await passageResp.json()) as {
+        data?: { reference?: string; content?: string };
+      };
+      return {
+        bibleId,
+        reference: passageData.data?.reference ?? passageId,
+        text: passageData.data?.content ?? '',
+      };
+    }
+  );
+
+  ipcMain.handle('sanctuary:open-external-url', async (_event, url: string) => {
+    const allowed = [
+      'https://api.esv.org',
+      'https://scripture.api.bible',
+      'https://aistudio.google.com',
+    ];
+    if (allowed.some((prefix) => url.startsWith(prefix))) {
+      await shell.openExternal(url);
+      return true;
+    }
+    return false;
+  });
+
+  ipcMain.handle(
+    'sanctuary:scan-hymn-image',
+    async (_event, filePath: string, apiKey: string) => {
+      const cleanKey = apiKey.trim();
+      if (!cleanKey) {
+        throw new Error('Please paste your free Gemini API key (aistudio.google.com/apikey) first.');
+      }
+      if (!fs.existsSync(filePath)) {
+        throw new Error('Selected song image file could not be found.');
+      }
+
+      const ext = path.extname(filePath).toLowerCase();
+      const mimeType =
+        ext === '.png'
+          ? 'image/png'
+          : ext === '.webp'
+            ? 'image/webp'
+            : ext === '.gif'
+              ? 'image/gif'
+              : 'image/jpeg';
+
+      const base64Data = fs.readFileSync(filePath).toString('base64');
+
+      const prompt = `You are a church presentation assistant. Transcribe the Christian hymn or worship song shown in this photo into clean JSON for projection slides.
+Rules:
+1. Ignore musical staff notation, chord symbols (like G, C, Am7), tempo marks, and page numbers.
+2. Extract the song title, optional hymn number/key subtitle, and optional author.
+3. Organize lyrics cleanly into sections with type "verse", "chorus", "bridge", or "ending".
+4. Keep lines clean, properly capitalized, and natural to sing (4 lines per stanza where natural).
+5. Return ONLY valid JSON matching this exact shape:
+{
+  "title": "Song Title",
+  "subtitle": "Optional hymn # or key",
+  "author": "Optional author",
+  "sections": [
+    { "type": "verse", "label": "V1", "lines": ["line 1", "line 2", "line 3", "line 4"] },
+    { "type": "chorus", "label": "Chorus", "lines": ["line 1", "line 2"] }
+  ]
+}`;
+
+      const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(cleanKey)}`;
+      const resp = await net.fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          contents: [
+            {
+              parts: [
+                { text: prompt },
+                { inlineData: { mimeType, data: base64Data } },
+              ],
+            },
+          ],
+          generationConfig: {
+            responseMimeType: 'application/json',
+            temperature: 0.1,
+          },
+        }),
+      });
+
+      if (!resp.ok) {
+        const errBody = await resp.text().catch(() => '');
+        if (resp.status === 400 || resp.status === 401 || resp.status === 403) {
+          throw new Error(
+            'Gemini API key was rejected or invalid. Please verify your key from aistudio.google.com/apikey.'
+          );
+        }
+        throw new Error(`AI scan failed (HTTP ${resp.status}): ${errBody.slice(0, 140)}`);
+      }
+
+      const payload = (await resp.json()) as {
+        candidates?: Array<{
+          content?: { parts?: Array<{ text?: string }> };
+        }>;
+      };
+      const text =
+        payload.candidates?.[0]?.content?.parts
+          ?.map((p) => p.text ?? '')
+          .join('')
+          .trim() ?? '';
+
+      if (!text) {
+        throw new Error('AI returned an empty response. Try a clearer photo of the lyrics.');
+      }
+
+      return { rawJsonText: text };
+    }
+  );
+}
+
+app.whenReady().then(() => {
+  // Serve user-selected local video/media files with full HTTP 206 byte-range support
+  // so <video> always reports the exact full song duration and seeks instantaneously to any timestamp.
+  protocol.handle('sanctuary-media', (request) => {
+    try {
+      const url = new URL(request.url);
+      const rawPath = url.searchParams.get('path');
+      if (!rawPath || !fs.existsSync(rawPath)) {
+        return new Response('Media file not found', { status: 404 });
+      }
+
+      const stat = fs.statSync(rawPath);
+      const fileSize = stat.size;
+      const ext = path.extname(rawPath).toLowerCase();
+      const mimeMap: Record<string, string> = {
+        '.mp4': 'video/mp4',
+        '.m4v': 'video/mp4',
+        '.webm': 'video/webm',
+        '.mov': 'video/quicktime',
+        '.mkv': 'video/x-matroska',
+        '.ogg': 'video/ogg',
+        '.mp3': 'audio/mpeg',
+        '.wav': 'audio/wav',
+        '.m4a': 'audio/mp4',
+        '.png': 'image/png',
+        '.jpg': 'image/jpeg',
+        '.jpeg': 'image/jpeg',
+        '.webp': 'image/webp',
+        '.gif': 'image/gif',
+        '.svg': 'image/svg+xml',
+      };
+      const contentType = mimeMap[ext] ?? 'application/octet-stream';
+
+      const rangeHeader = request.headers.get('range');
+      if (rangeHeader) {
+        const match = /^bytes=(\d*)-(\d*)$/i.exec(rangeHeader.trim());
+        if (!match) {
+          return new Response('Invalid Range header', {
+            status: 416,
+            headers: { 'Content-Range': `bytes */${fileSize}` },
+          });
+        }
+
+        const start = match[1] ? parseInt(match[1], 10) : Math.max(0, fileSize - parseInt(match[2] || '0', 10));
+        const end = match[2] && match[1] ? parseInt(match[2], 10) : fileSize - 1;
+        const safeStart = Math.max(0, Math.min(start, fileSize - 1));
+        const safeEnd = Math.max(safeStart, Math.min(end, fileSize - 1));
+        const chunkSize = safeEnd - safeStart + 1;
+
+        const nodeStream = fs.createReadStream(rawPath, { start: safeStart, end: safeEnd });
+        const webStream = Readable.toWeb(nodeStream) as ReadableStream;
+        return new Response(webStream, {
+          status: 206,
+          headers: {
+            'Content-Type': contentType,
+            'Content-Length': String(chunkSize),
+            'Content-Range': `bytes ${safeStart}-${safeEnd}/${fileSize}`,
+            'Accept-Ranges': 'bytes',
+            'Cache-Control': 'no-store',
+          },
+        });
+      }
+
+      if (request.method === 'HEAD') {
+        return new Response(null, {
+          status: 200,
+          headers: {
+            'Content-Type': contentType,
+            'Content-Length': String(fileSize),
+            'Accept-Ranges': 'bytes',
+          },
+        });
+      }
+
+      const nodeStream = fs.createReadStream(rawPath);
+      const webStream = Readable.toWeb(nodeStream) as ReadableStream;
+      return new Response(webStream, {
+        status: 200,
+        headers: {
+          'Content-Type': contentType,
+          'Content-Length': String(fileSize),
+          'Accept-Ranges': 'bytes',
+          'Cache-Control': 'no-store',
+        },
+      });
+    } catch {
+      return new Response('Invalid media path', { status: 400 });
+    }
+  });
+
+  displayManager = new DisplayManager({
+    preloadPath: getPreloadPath(),
+    getOutputUrl: (role) => getAppUrl(`/output/${role}`),
+    onStatusChange: (status) => {
+      if (operatorWindow && !operatorWindow.isDestroyed()) {
+        operatorWindow.webContents.send('sanctuary:display-status-changed', status);
+      }
+    },
+  });
+
+  phoneRemoteServer = new PhoneRemoteServer({
+    onCommand: (cmd) => {
+      if (operatorWindow && !operatorWindow.isDestroyed()) {
+        operatorWindow.webContents.send('sanctuary:remote-command', cmd);
+      }
+    },
+    onStatusChange: (status) => {
+      if (operatorWindow && !operatorWindow.isDestroyed()) {
+        operatorWindow.webContents.send('sanctuary:remote-status-changed', status);
+      }
+    },
+  });
+
+  registerIpcHandlers();
+  createOperatorWindow();
+
+  app.on('activate', () => {
+    if (BrowserWindow.getAllWindows().length === 0) {
+      createOperatorWindow();
+    }
+  });
+});
+
+app.on('window-all-closed', () => {
+  displayManager?.dispose();
+  if (process.platform !== 'darwin') {
+    app.quit();
+  }
+});

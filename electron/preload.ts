@@ -1,0 +1,112 @@
+import { contextBridge, ipcRenderer } from 'electron';
+import { DisplayAssignments, DisplayStatus, OutputRole } from './types';
+
+const sanctuaryAPI = {
+  isElectron: true,
+  getDisplayStatus: (): Promise<DisplayStatus> =>
+    ipcRenderer.invoke('sanctuary:get-display-status'),
+  setDisplayAssignments: (partial: Partial<DisplayAssignments>): Promise<DisplayStatus> =>
+    ipcRenderer.invoke('sanctuary:set-display-assignments', partial),
+  swapDisplays: (): Promise<DisplayStatus> =>
+    ipcRenderer.invoke('sanctuary:swap-displays'),
+  setOutputsLive: (active: boolean): Promise<DisplayStatus> =>
+    ipcRenderer.invoke('sanctuary:set-outputs-live', active),
+  toggleSingleOutput: (role: OutputRole, active: boolean): Promise<DisplayStatus> =>
+    ipcRenderer.invoke('sanctuary:toggle-single-output', role, active),
+  identifyDisplays: (): Promise<boolean> =>
+    ipcRenderer.invoke('sanctuary:identify-displays'),
+  pickVideoFile: (): Promise<{ filePath: string; fileName: string; mediaUrl: string } | null> =>
+    ipcRenderer.invoke('sanctuary:pick-video-file'),
+  pickLyricsFile: (): Promise<{ filePath: string; fileName: string; content: string } | null> =>
+    ipcRenderer.invoke('sanctuary:pick-lyrics-file'),
+  pickImageFile: (): Promise<{ filePath: string; fileName: string; mediaUrl: string } | null> =>
+    ipcRenderer.invoke('sanctuary:pick-image-file'),
+  importPptFile: (): Promise<{
+    fileName: string;
+    mode: 'images' | 'text';
+    converter: 'powerpoint' | 'libreoffice' | 'pptx-xml';
+    slides: Array<{
+      label: string;
+      heading?: string;
+      lines: string[];
+      stageNotes?: string;
+      imageUrl?: string;
+    }>;
+  } | null> => ipcRenderer.invoke('sanctuary:import-ppt-file'),
+  importDocumentFile: (): Promise<{
+    filePath: string;
+    fileName: string;
+    fileExt: string;
+    text: string;
+  } | null> => ipcRenderer.invoke('sanctuary:import-document-file'),
+  loadBundledBible: (version: string): Promise<unknown> =>
+    ipcRenderer.invoke('sanctuary:load-bundled-bible', version),
+  loadBundledHymnal: (): Promise<unknown> =>
+    ipcRenderer.invoke('sanctuary:load-bundled-hymnal'),
+  loadCustomBible: (version: string): Promise<unknown> =>
+    ipcRenderer.invoke('sanctuary:load-custom-bible', version),
+  importCustomBible: (version: string): Promise<unknown> =>
+    ipcRenderer.invoke('sanctuary:import-custom-bible', version),
+  fetchEsvPassage: (
+    query: string,
+    apiKey: string
+  ): Promise<{ canonical: string; text: string }> =>
+    ipcRenderer.invoke('sanctuary:fetch-esv-passage', query, apiKey),
+  fetchNivPassage: (
+    passageId: string,
+    apiKey: string,
+    bibleId?: string
+  ): Promise<{ bibleId: string; reference: string; text: string }> =>
+    ipcRenderer.invoke('sanctuary:fetch-niv-passage', passageId, apiKey, bibleId),
+  openExternalUrl: (url: string): Promise<boolean> =>
+    ipcRenderer.invoke('sanctuary:open-external-url', url),
+  scanHymnImage: (
+    filePath: string,
+    apiKey: string
+  ): Promise<{ rawJsonText: string }> =>
+    ipcRenderer.invoke('sanctuary:scan-hymn-image', filePath, apiKey),
+  syncState: (snapshot: unknown): void => {
+    ipcRenderer.send('sanctuary:sync-state', snapshot);
+  },
+  getState: <T = unknown>(): Promise<T | null> =>
+    ipcRenderer.invoke('sanctuary:get-state'),
+  getRemoteStatus: (): Promise<unknown> =>
+    ipcRenderer.invoke('sanctuary:remote-get-status'),
+  startRemoteServer: (): Promise<unknown> =>
+    ipcRenderer.invoke('sanctuary:remote-start'),
+  stopRemoteServer: (): Promise<unknown> =>
+    ipcRenderer.invoke('sanctuary:remote-stop'),
+  setRemoteRequirePin: (requirePin: boolean): Promise<unknown> =>
+    ipcRenderer.invoke('sanctuary:remote-set-require-pin', requirePin),
+  regenerateRemotePin: (): Promise<unknown> =>
+    ipcRenderer.invoke('sanctuary:remote-regenerate-pin'),
+  selectRemoteAddress: (address: string | null): Promise<unknown> =>
+    ipcRenderer.invoke('sanctuary:remote-select-address', address),
+  allowRemoteFirewall: (): Promise<{ ok: boolean; message: string }> =>
+    ipcRenderer.invoke('sanctuary:remote-allow-firewall'),
+  syncRemoteState: (payload: unknown): void => {
+    ipcRenderer.send('sanctuary:remote-sync-state', payload);
+  },
+  onRemoteStatusChanged: (callback: (status: unknown) => void): (() => void) => {
+    const handler = (_event: Electron.IpcRendererEvent, status: unknown) => callback(status);
+    ipcRenderer.on('sanctuary:remote-status-changed', handler);
+    return () => ipcRenderer.removeListener('sanctuary:remote-status-changed', handler);
+  },
+  onRemoteCommand: (callback: (cmd: unknown) => void): (() => void) => {
+    const handler = (_event: Electron.IpcRendererEvent, cmd: unknown) => callback(cmd);
+    ipcRenderer.on('sanctuary:remote-command', handler);
+    return () => ipcRenderer.removeListener('sanctuary:remote-command', handler);
+  },
+  onDisplayStatusChanged: (callback: (status: DisplayStatus) => void): (() => void) => {
+    const handler = (_event: Electron.IpcRendererEvent, status: DisplayStatus) => callback(status);
+    ipcRenderer.on('sanctuary:display-status-changed', handler);
+    return () => ipcRenderer.removeListener('sanctuary:display-status-changed', handler);
+  },
+  onStateUpdate: <T = unknown>(callback: (snapshot: T) => void): (() => void) => {
+    const handler = (_event: Electron.IpcRendererEvent, snapshot: T) => callback(snapshot);
+    ipcRenderer.on('sanctuary:state-update', handler);
+    return () => ipcRenderer.removeListener('sanctuary:state-update', handler);
+  },
+};
+
+contextBridge.exposeInMainWorld('sanctuaryAPI', sanctuaryAPI);
