@@ -106,13 +106,14 @@ import {
   ResourceTab,
   ServiceItem,
   ServiceItemType,
+  ShortcutPreferences,
   Slide,
   StageAlertState,
   ThemeId,
 } from '../types/presentation';
 import { AddSlideModal } from './AddSlideModal';
 import { BiblePanelModal } from './BiblePanelModal';
-import { ChurchToolsModal, ChurchToolTab } from './ChurchToolsModal';
+import { ChurchToolsModal, ChurchToolTab, DEFAULT_SHORTCUTS } from './ChurchToolsModal';
 import { DisplaySettingsModal } from './DisplaySettingsModal';
 import { HymnAiScannerModal } from './HymnAiScannerModal';
 import { HymnalLibraryModal } from './HymnalLibraryModal';
@@ -230,6 +231,7 @@ export const OperatorConsole: React.FC = () => {
     }
   });
   const [searchQuery, setSearchQuery] = useState('');
+  const [searchFocused, setSearchFocused] = useState(false);
   const [themePickerTarget, setThemePickerTarget] = useState<
     | null
     | { kind: 'service' }
@@ -283,6 +285,41 @@ export const OperatorConsole: React.FC = () => {
 
   // Private Stage Alert Banner (Monitor ONLY — never shown on Congregation TV)
   const [stageAlert, setStageAlert] = useState<StageAlertState | null>(null);
+
+  // Customizable single-key operator shortcuts (persisted locally)
+  const [shortcuts, setShortcuts] = useState<ShortcutPreferences>(() => {
+    try {
+      const raw = localStorage.getItem('sanctuary:shortcuts-v1');
+      if (raw) {
+        return { ...DEFAULT_SHORTCUTS, ...(JSON.parse(raw) as Partial<ShortcutPreferences>) };
+      }
+    } catch {
+      // Ignore
+    }
+    return DEFAULT_SHORTCUTS;
+  });
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('sanctuary:shortcuts-v1', JSON.stringify(shortcuts));
+    } catch {
+      // Ignore
+    }
+  }, [shortcuts]);
+
+  // Auto-dismiss Stage Alert after its configured timer (default 5s; manual if expiresAt is null)
+  useEffect(() => {
+    if (!stageAlert?.active || !stageAlert.expiresAt) return;
+    const remaining = stageAlert.expiresAt - Date.now();
+    if (remaining <= 0) {
+      setStageAlert(null);
+      return;
+    }
+    const id = window.setTimeout(() => {
+      setStageAlert(null);
+    }, remaining);
+    return () => window.clearTimeout(id);
+  }, [stageAlert]);
   const [pptTemplatesModal, setPptTemplatesModal] = useState<{
     open: boolean;
     targetItem: { id: string; title: string } | null;
@@ -1098,6 +1135,7 @@ const PHONE_AUDIO_SINK_ID = '__phone_remote__';
         if (themePickerTarget) setThemePickerTarget(null);
         if (showDisplaySettings) setShowDisplaySettings(false);
         if (showPhoneRemote) setShowPhoneRemote(false);
+        if (churchToolsModal.open) setChurchToolsModal((prev) => ({ ...prev, open: false }));
         if (pptTemplatesModal.open) setPptTemplatesModal({ open: false, targetItem: null });
         if (showViewerAdjust) setShowViewerAdjust(false);
         if (showServicesModal) setShowServicesModal(false);
@@ -1116,6 +1154,7 @@ const PHONE_AUDIO_SINK_ID = '__phone_remote__';
         isTyping ||
         showDisplaySettings ||
         showPhoneRemote ||
+        churchToolsModal.open ||
         pptTemplatesModal.open ||
         showViewerAdjust ||
         showServicesModal ||
@@ -1157,41 +1196,61 @@ const PHONE_AUDIO_SINK_ID = '__phone_remote__';
         }
       }
 
-      switch (e.key) {
-        case 'ArrowRight':
-        case 'PageDown':
-          e.preventDefault();
-          dispatch({ type: 'NEXT_SLIDE' });
-          break;
-        case 'ArrowLeft':
-        case 'PageUp':
-          e.preventDefault();
-          dispatch({ type: 'PREV_SLIDE' });
-          break;
-        case 'Enter':
-          e.preventDefault();
-          dispatch({ type: 'SEND_PREVIEW_LIVE' });
-          break;
-        case 'b':
-        case 'B':
-        case '.':
-          e.preventDefault();
-          dispatch({ type: 'TOGGLE_EMERGENCY', emergency: 'black' });
-          break;
-        case 'l':
-        case 'L':
-          e.preventDefault();
-          dispatch({ type: 'TOGGLE_EMERGENCY', emergency: 'logo' });
-          break;
-        case 'c':
-        case 'C':
-          e.preventDefault();
-          dispatch({ type: 'TOGGLE_EMERGENCY', emergency: 'clear-text' });
-          break;
-        case ' ':
-          e.preventDefault();
-          dispatch({ type: 'TOGGLE_PLAY' });
-          break;
+      const upperKey = e.key.length === 1 ? e.key.toUpperCase() : e.key;
+
+      if (e.key === 'ArrowRight' || e.key === 'PageDown') {
+        e.preventDefault();
+        dispatch({ type: 'NEXT_SLIDE' });
+        return;
+      }
+      if (e.key === 'ArrowLeft' || e.key === 'PageUp') {
+        e.preventDefault();
+        dispatch({ type: 'PREV_SLIDE' });
+        return;
+      }
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        dispatch({ type: 'SEND_PREVIEW_LIVE' });
+        return;
+      }
+      if (e.key === ' ') {
+        e.preventDefault();
+        dispatch({ type: 'TOGGLE_PLAY' });
+        return;
+      }
+
+      if (!shortcuts.enabled) return;
+
+      if ((shortcuts.black && upperKey === shortcuts.black.toUpperCase()) || e.key === '.') {
+        e.preventDefault();
+        dispatch({ type: 'TOGGLE_EMERGENCY', emergency: 'black' });
+      } else if (shortcuts.logo && upperKey === shortcuts.logo.toUpperCase()) {
+        e.preventDefault();
+        dispatch({ type: 'TOGGLE_EMERGENCY', emergency: 'logo' });
+      } else if (shortcuts.clearText && upperKey === shortcuts.clearText.toUpperCase()) {
+        e.preventDefault();
+        dispatch({ type: 'TOGGLE_EMERGENCY', emergency: 'clear-text' });
+      } else if (shortcuts.announcements && upperKey === shortcuts.announcements.toUpperCase()) {
+        e.preventDefault();
+        setAnnouncementLoop((prev) => {
+          if (prev.slides.length === 0) return prev;
+          const nextActive = !prev.active;
+          if (nextActive) {
+            setCountdown((c) => ({ ...c, active: false, endsAt: null }));
+          }
+          return { ...prev, active: nextActive, currentIndex: 0 };
+        });
+      } else if (shortcuts.countdown && upperKey === shortcuts.countdown.toUpperCase()) {
+        e.preventDefault();
+        setCountdown((prev) => {
+          if (prev.active) return { ...prev, active: false, endsAt: null };
+          const secs = Math.max(10, prev.durationSeconds || 300);
+          setAnnouncementLoop((a) => ({ ...a, active: false }));
+          return { ...prev, active: true, endsAt: Date.now() + secs * 1000 };
+        });
+      } else if (shortcuts.clearAlert && upperKey === shortcuts.clearAlert.toUpperCase()) {
+        e.preventDefault();
+        setStageAlert(null);
       }
     };
 
@@ -1201,7 +1260,9 @@ const PHONE_AUDIO_SINK_ID = '__phone_remote__';
     themePickerTarget,
     showDisplaySettings,
     showPhoneRemote,
+    churchToolsModal.open,
     pptTemplatesModal.open,
+    shortcuts,
     showViewerAdjust,
     showServicesModal,
     bibleModalState.open,
@@ -2063,13 +2124,15 @@ const PHONE_AUDIO_SINK_ID = '__phone_remote__';
             </button>
           )}
 
-          <div className="search-wrap">
+          <div className={`search-wrap ${searchFocused || searchQuery ? 'search-wrap--focused' : ''}`}>
             <Search size={14} className="search-icon" />
             <input
               ref={searchInputRef}
               type="text"
               className="search-input"
               value={searchQuery}
+              onFocus={() => setSearchFocused(true)}
+              onBlur={() => setSearchFocused(false)}
               onChange={(e) => {
                 setSearchQuery(e.target.value);
                 if (quickBibleError) setQuickBibleError(null);
@@ -2080,7 +2143,11 @@ const PHONE_AUDIO_SINK_ID = '__phone_remote__';
                   void handleQuickAddBible(searchResults.parsedBibleRef, 'kjv', false);
                 }
               }}
-              placeholder="Search Scripture (e.g. John 3:16) or items..."
+              placeholder={
+                searchFocused
+                  ? 'Type verse (e.g. John 3:16) or search...'
+                  : 'Search...'
+              }
               aria-label="Search Scripture or service items"
             />
             {searchQuery && (
@@ -5351,6 +5418,7 @@ const PHONE_AUDIO_SINK_ID = '__phone_remote__';
           countdown={countdown}
           announcementLoop={announcementLoop}
           stageAlert={stageAlert}
+          shortcuts={shortcuts}
           onUpdateCountdown={(next) => {
             setCountdown(next);
             if (next.active) {
@@ -5364,6 +5432,7 @@ const PHONE_AUDIO_SINK_ID = '__phone_remote__';
             }
           }}
           onUpdateStageAlert={setStageAlert}
+          onUpdateShortcuts={setShortcuts}
           onClose={() => setChurchToolsModal((prev) => ({ ...prev, open: false }))}
         />
       )}

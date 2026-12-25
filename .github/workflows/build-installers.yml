@@ -6,9 +6,12 @@ on:
   workflow_dispatch:
 
 jobs:
-  build-mac:
-    name: MacBook (.dmg — Apple Silicon & Intel)
-    runs-on: macos-latest
+  build-mac-apple-silicon:
+    name: MacBook Apple Silicon M1–M4 (.dmg)
+    runs-on: macos-14
+    timeout-minutes: 30
+    env:
+      CSC_IDENTITY_AUTO_DISCOVERY: false
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -28,20 +31,53 @@ jobs:
           npm test
           npm run build
 
-      - name: Package MacBook .dmg (Apple Silicon + Intel)
-        run: npx electron-builder --mac --arm64 --x64 --publish never
+      - name: Package MacBook Apple Silicon .dmg
+        run: npx electron-builder --mac dmg --arm64 --publish never
 
-      - name: Upload MacBook Installers
+      - name: Upload MacBook Apple Silicon Installer
         uses: actions/upload-artifact@v4
         with:
-          name: Sanctuary-MacBook-DMG
-          path: |
-            release/*.dmg
-            release/*.zip
+          name: Sanctuary-MacBook-AppleSilicon-DMG
+          path: release/*.dmg
+
+  build-mac-intel:
+    name: MacBook Intel (.dmg)
+    runs-on: macos-14
+    timeout-minutes: 30
+    env:
+      CSC_IDENTITY_AUTO_DISCOVERY: false
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run tests & production build
+        run: |
+          npm run typecheck
+          npm test
+          npm run build
+
+      - name: Package MacBook Intel .dmg
+        run: npx electron-builder --mac dmg --x64 --publish never
+
+      - name: Upload MacBook Intel Installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: Sanctuary-MacBook-Intel-DMG
+          path: release/*.dmg
 
   build-windows:
     name: Windows (.exe Installer & Portable)
     runs-on: windows-latest
+    timeout-minutes: 30
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4

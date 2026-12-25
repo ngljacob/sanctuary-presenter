@@ -299,6 +299,20 @@ export interface VideoSeekCommand {
 export interface StageAlertState {
   text: string;
   active: boolean;
+  /** Duration in seconds (0 = stay until manually cleared) */
+  durationSeconds?: number;
+  /** Epoch ms when the alert auto-clears (null/undefined = manual only) */
+  expiresAt?: number | null;
+}
+
+export interface ShortcutPreferences {
+  enabled: boolean;
+  black: string;
+  logo: string;
+  clearText: string;
+  announcements: string;
+  countdown: string;
+  clearAlert: string;
 }
 
 export interface CountdownState {

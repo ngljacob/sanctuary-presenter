@@ -3,10 +3,12 @@ import {
   Bell,
   Clock,
   Image as ImageIcon,
+  Keyboard,
   Music,
   Play,
   Plus,
   Radio,
+  RotateCcw,
   Square,
   Trash2,
   Tv,
@@ -18,19 +20,32 @@ import {
   AnnouncementSlide,
   CountdownState,
   LowerThirdBgMode,
+  ShortcutPreferences,
   StageAlertState,
 } from '../types/presentation';
 
-export type ChurchToolTab = 'countdown' | 'announcements' | 'alert' | 'livestream';
+export type ChurchToolTab = 'countdown' | 'announcements' | 'alert' | 'livestream' | 'shortcuts';
+
+export const DEFAULT_SHORTCUTS: ShortcutPreferences = {
+  enabled: true,
+  black: 'B',
+  logo: 'L',
+  clearText: 'C',
+  announcements: 'A',
+  countdown: 'T',
+  clearAlert: 'X',
+};
 
 interface ChurchToolsModalProps {
   initialTab?: ChurchToolTab;
   countdown: CountdownState;
   announcementLoop: AnnouncementLoopState;
   stageAlert: StageAlertState | null;
+  shortcuts: ShortcutPreferences;
   onUpdateCountdown: (next: CountdownState) => void;
   onUpdateAnnouncementLoop: (next: AnnouncementLoopState) => void;
   onUpdateStageAlert: (next: StageAlertState | null) => void;
+  onUpdateShortcuts: (next: ShortcutPreferences) => void;
   onClose: () => void;
 }
 
@@ -43,14 +58,29 @@ const ALERT_PRESETS = [
   'Nursery: Parent of Child #4 needed',
 ];
 
+const SHORTCUT_FIELDS: Array<{
+  key: keyof Omit<ShortcutPreferences, 'enabled'>;
+  label: string;
+  desc: string;
+}> = [
+  { key: 'black', label: 'Black Screen', desc: 'Toggle blackout on TV & Monitor' },
+  { key: 'logo', label: 'Church Logo', desc: 'Switch screen to Church Logo' },
+  { key: 'clearText', label: 'Clear Text', desc: 'Hide lyrics while keeping theme background' },
+  { key: 'announcements', label: 'Announcements Loop', desc: 'Start or stop the announcements slideshow' },
+  { key: 'countdown', label: 'Pre-Service Countdown', desc: 'Start or stop the countdown timer' },
+  { key: 'clearAlert', label: 'Clear Stage Alert', desc: 'Dismiss private Monitor stage alert immediately' },
+];
+
 export const ChurchToolsModal: React.FC<ChurchToolsModalProps> = ({
   initialTab = 'countdown',
   countdown,
   announcementLoop,
   stageAlert,
+  shortcuts,
   onUpdateCountdown,
   onUpdateAnnouncementLoop,
   onUpdateStageAlert,
+  onUpdateShortcuts,
   onClose,
 }) => {
   const [tab, setTab] = useState<ChurchToolTab>(initialTab);
@@ -60,7 +90,11 @@ export const ChurchToolsModal: React.FC<ChurchToolsModalProps> = ({
   const [annTitle, setAnnTitle] = useState('');
   const [annBody, setAnnBody] = useState('');
   const [alertDraft, setAlertDraft] = useState(stageAlert?.text ?? '');
+  const [alertDuration, setAlertDuration] = useState<number>(stageAlert?.durationSeconds ?? 5);
   const [lowerThirdBg, setLowerThirdBg] = useState<LowerThirdBgMode>('green');
+  const [capturingKey, setCapturingKey] = useState<keyof Omit<ShortcutPreferences, 'enabled'> | null>(
+    null
+  );
 
   const startCountdown = (minutes: number) => {
     const secs = Math.max(10, Math.round(minutes * 60));
@@ -69,6 +103,17 @@ export const ChurchToolsModal: React.FC<ChurchToolsModalProps> = ({
       active: true,
       durationSeconds: secs,
       endsAt: Date.now() + secs * 1000,
+    });
+  };
+
+  const sendStageAlert = (text: string) => {
+    const clean = text.trim();
+    if (!clean) return;
+    onUpdateStageAlert({
+      text: clean,
+      active: true,
+      durationSeconds: alertDuration,
+      expiresAt: alertDuration > 0 ? Date.now() + alertDuration * 1000 : null,
     });
   };
 
@@ -126,11 +171,11 @@ export const ChurchToolsModal: React.FC<ChurchToolsModalProps> = ({
         <div className="modal-header">
           <div>
             <h2 id="church-tools-title" className="gallery-title">
-              Service Tools
+              Service Tools &amp; Shortcuts
             </h2>
             <p className="modal-subtitle">
-              Pre-service countdown, announcements loop, private Monitor alerts, and livestream
-              lower-thirds.
+              Countdown timer, announcements loop, private Monitor alerts, livestream setup, and
+              customizable keyboard shortcuts.
             </p>
           </div>
           <button type="button" className="icon-btn" onClick={onClose} aria-label="Close tools">
@@ -181,6 +226,16 @@ export const ChurchToolsModal: React.FC<ChurchToolsModalProps> = ({
           >
             <Radio size={14} />
             <span>Livestream</span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={tab === 'shortcuts'}
+            className={`tools-tab ${tab === 'shortcuts' ? 'active' : ''}`}
+            onClick={() => setTab('shortcuts')}
+          >
+            <Keyboard size={14} />
+            <span>Shortcuts</span>
           </button>
         </div>
 
@@ -332,6 +387,9 @@ export const ChurchToolsModal: React.FC<ChurchToolsModalProps> = ({
                     >
                       <Square size={12} />
                       Stop Loop
+                      {shortcuts.enabled && shortcuts.announcements && (
+                        <kbd style={{ marginLeft: 4 }}>{shortcuts.announcements}</kbd>
+                      )}
                     </button>
                   ) : (
                     <button
@@ -348,6 +406,9 @@ export const ChurchToolsModal: React.FC<ChurchToolsModalProps> = ({
                     >
                       <Play size={12} />
                       Start Loop on TV
+                      {shortcuts.enabled && shortcuts.announcements && (
+                        <kbd style={{ marginLeft: 4 }}>{shortcuts.announcements}</kbd>
+                      )}
                     </button>
                   )}
                 </div>
@@ -400,8 +461,9 @@ export const ChurchToolsModal: React.FC<ChurchToolsModalProps> = ({
               {announcementLoop.slides.length === 0 ? (
                 <div className="resource-drawer-empty">
                   Add announcement slides or church event photos above, then click{' '}
-                  <strong>Start Loop on TV</strong> to rotate them seamlessly before or after
-                  service.
+                  <strong>Start Loop on TV</strong> (or press{' '}
+                  <strong>{shortcuts.announcements || 'A'}</strong> anytime) to rotate them
+                  seamlessly before or after service.
                 </div>
               ) : (
                 <div className="tools-ann-list">
@@ -439,8 +501,31 @@ export const ChurchToolsModal: React.FC<ChurchToolsModalProps> = ({
             <div className="tools-section">
               <p className="services-template-desc">
                 Send a silent alert banner to the <strong>Monitor ONLY</strong> (never shown on
-                the Congregation TV). Great for alerting the worship leader, choir, or pastor.
+                the Congregation TV). Automatically hides after your chosen timer, or clear it
+                manually anytime.
               </p>
+
+              <div className="tools-quick-row">
+                <span className="field-label">Auto-Hide Timer:</span>
+                {[
+                  { sec: 5, label: '5 sec (Default)' },
+                  { sec: 10, label: '10 sec' },
+                  { sec: 15, label: '15 sec' },
+                  { sec: 30, label: '30 sec' },
+                  { sec: 0, label: 'Manual (Stay until cleared)' },
+                ].map((opt) => (
+                  <button
+                    key={opt.sec}
+                    type="button"
+                    className={`target-chip ${
+                      alertDuration === opt.sec ? 'target-chip--active' : ''
+                    }`}
+                    onClick={() => setAlertDuration(opt.sec)}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
 
               <div className="field">
                 <span className="field-label">Private Monitor Message</span>
@@ -452,7 +537,7 @@ export const ChurchToolsModal: React.FC<ChurchToolsModalProps> = ({
                     onChange={(e) => setAlertDraft(e.target.value)}
                     onKeyDown={(e) => {
                       if (e.key === 'Enter' && alertDraft.trim()) {
-                        onUpdateStageAlert({ text: alertDraft.trim(), active: true });
+                        sendStageAlert(alertDraft);
                       }
                     }}
                     placeholder="e.g. Mic 2 battery low — 5 minutes left"
@@ -461,9 +546,7 @@ export const ChurchToolsModal: React.FC<ChurchToolsModalProps> = ({
                     type="button"
                     className="btn btn--primary btn--sm"
                     disabled={!alertDraft.trim()}
-                    onClick={() =>
-                      onUpdateStageAlert({ text: alertDraft.trim(), active: true })
-                    }
+                    onClick={() => sendStageAlert(alertDraft)}
                   >
                     Send to Monitor
                   </button>
@@ -476,14 +559,14 @@ export const ChurchToolsModal: React.FC<ChurchToolsModalProps> = ({
                         setAlertDraft('');
                       }}
                     >
-                      Clear
+                      Clear Now
                     </button>
                   )}
                 </div>
               </div>
 
               <div className="tools-quick-row">
-                <span className="field-label">Quick Presets:</span>
+                <span className="field-label">Quick Presets (1-Click Send):</span>
                 {ALERT_PRESETS.map((preset) => (
                   <button
                     key={preset}
@@ -491,7 +574,7 @@ export const ChurchToolsModal: React.FC<ChurchToolsModalProps> = ({
                     className="btn btn--secondary btn--xs"
                     onClick={() => {
                       setAlertDraft(preset);
-                      onUpdateStageAlert({ text: preset, active: true });
+                      sendStageAlert(preset);
                     }}
                   >
                     {preset}
@@ -504,17 +587,51 @@ export const ChurchToolsModal: React.FC<ChurchToolsModalProps> = ({
           {tab === 'livestream' && (
             <div className="tools-section">
               <p className="services-template-desc">
-                Open a clean broadcast <strong>Lower-Third</strong> window synced live with your TV
-                lyrics and Bible verses. Capture it in <strong>OBS Studio, vMix, StreamYard,</strong>{' '}
-                or Facebook/YouTube Live using a Chroma Key filter.
+                Show live song lyrics and Bible verses as a clean broadcast bar at the bottom of
+                your <strong>Facebook Live</strong> or <strong>YouTube Live</strong> camera feed.
               </p>
+
+              <div className="tools-livestream-steps">
+                <div className="tools-step-item">
+                  <span className="tools-ann-num">1</span>
+                  <div>
+                    <strong>Open the Lower-Third Window below</strong>
+                    <small>
+                      Keep <strong>Chroma Green</strong> selected (recommended for OBS Studio,
+                      vMix, and StreamYard).
+                    </small>
+                  </div>
+                </div>
+                <div className="tools-step-item">
+                  <span className="tools-ann-num">2</span>
+                  <div>
+                    <strong>Add it to OBS Studio (connected to Facebook / YouTube Live)</strong>
+                    <small>
+                      In OBS → <strong>Sources</strong> → click <strong>+</strong> →{' '}
+                      <strong>Window Capture</strong> → choose{' '}
+                      <code>Sanctuary — Livestream Lower-Third</code>.
+                    </small>
+                  </div>
+                </div>
+                <div className="tools-step-item">
+                  <span className="tools-ann-num">3</span>
+                  <div>
+                    <strong>Remove the green background in 1 click</strong>
+                    <small>
+                      Right-click the Window Capture source → <strong>Filters</strong> →{' '}
+                      <strong>+</strong> → <strong>Chroma Key</strong> (Key Color: Green). Your
+                      lyrics &amp; verses now float cleanly over your live church camera!
+                    </small>
+                  </div>
+                </div>
+              </div>
 
               <div className="tools-quick-row">
                 <span className="field-label">Background Key:</span>
                 {(
                   [
-                    { id: 'green', label: 'Chroma Green (#00B140)' },
-                    { id: 'blue', label: 'Chroma Blue (#0047BB)' },
+                    { id: 'green', label: 'Chroma Green (Recommended)' },
+                    { id: 'blue', label: 'Chroma Blue' },
                     { id: 'transparent', label: 'Transparent' },
                   ] as Array<{ id: LowerThirdBgMode; label: string }>
                 ).map((opt) => (
@@ -538,6 +655,97 @@ export const ChurchToolsModal: React.FC<ChurchToolsModalProps> = ({
                   <Radio size={14} />
                   Open Livestream Lower-Third Window
                 </button>
+              </div>
+            </div>
+          )}
+
+          {tab === 'shortcuts' && (
+            <div className="tools-section">
+              <div className="tools-shortcuts-header">
+                <label className="scanner-mini-check" style={{ fontSize: 13, fontWeight: 600 }}>
+                  <input
+                    type="checkbox"
+                    checked={shortcuts.enabled}
+                    onChange={(e) =>
+                      onUpdateShortcuts({ ...shortcuts, enabled: e.target.checked })
+                    }
+                  />
+                  Enable Single-Key Operator Shortcuts
+                </label>
+                <button
+                  type="button"
+                  className="btn btn--secondary btn--xs"
+                  onClick={() => {
+                    setCapturingKey(null);
+                    onUpdateShortcuts(DEFAULT_SHORTCUTS);
+                  }}
+                >
+                  <RotateCcw size={12} />
+                  Reset Defaults
+                </button>
+              </div>
+
+              <p className="services-template-desc">
+                Click any key button below and press a new letter to customize it (or press{' '}
+                <strong>Backspace</strong> to turn off that shortcut). Uncheck above to turn off
+                all single-key shortcuts.
+              </p>
+
+              <div className="tools-shortcuts-list">
+                {SHORTCUT_FIELDS.map((field) => {
+                  const isCapturing = capturingKey === field.key;
+                  const val = shortcuts[field.key];
+                  return (
+                    <div key={field.key} className="tools-shortcut-row">
+                      <div className="tools-ann-meta">
+                        <strong>{field.label}</strong>
+                        <small>{field.desc}</small>
+                      </div>
+                      <button
+                        type="button"
+                        className={`shortcut-key-btn ${isCapturing ? 'capturing' : ''}`}
+                        disabled={!shortcuts.enabled}
+                        onClick={() => setCapturingKey(isCapturing ? null : field.key)}
+                        onKeyDown={(e) => {
+                          if (!isCapturing) return;
+                          e.preventDefault();
+                          e.stopPropagation();
+                          if (e.key === 'Escape') {
+                            setCapturingKey(null);
+                            return;
+                          }
+                          if (e.key === 'Backspace' || e.key === 'Delete') {
+                            onUpdateShortcuts({ ...shortcuts, [field.key]: '' });
+                            setCapturingKey(null);
+                            return;
+                          }
+                          if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
+                            onUpdateShortcuts({
+                              ...shortcuts,
+                              [field.key]: e.key.toUpperCase(),
+                            });
+                            setCapturingKey(null);
+                          }
+                        }}
+                      >
+                        {isCapturing ? 'Press a key...' : val || 'Off'}
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+
+              <div className="tools-nav-guide">
+                <span className="field-label">Standard Presentation Navigation (Always Ready):</span>
+                <div className="tools-nav-chips">
+                  <span><kbd>→</kbd> / <kbd>PgDn</kbd> Next Slide</span>
+                  <span><kbd>←</kbd> / <kbd>PgUp</kbd> Previous Slide</span>
+                  <span><kbd>Space</kbd> Play / Pause</span>
+                  <span><kbd>Enter</kbd> Send Live</span>
+                  <span><kbd>Ctrl+F</kbd> Quick Search</span>
+                  <span><kbd>Ctrl+Z</kbd> / <kbd>Ctrl+Y</kbd> Undo / Redo</span>
+                  <span><kbd>Esc</kbd> Close Modal</span>
+                </div>
               </div>
             </div>
           )}
