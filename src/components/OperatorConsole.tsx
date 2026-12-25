@@ -3337,8 +3337,12 @@ const PHONE_AUDIO_SINK_ID = '__phone_remote__';
                                 </>
                               ) : (
                                 <>
-                                  <strong>Slides:</strong> {selectedItem.slides.length} slides ready
-                                  — or import a PowerPoint, Word, or PDF file
+                                  <strong>Presentation:</strong>{' '}
+                                  {selectedItem.slides.length === 0
+                                    ? 'No slides added yet — choose a template or import a PowerPoint, Word, or PDF file.'
+                                    : `${selectedItem.slides.length} ${
+                                        selectedItem.slides.length === 1 ? 'slide' : 'slides'
+                                      } ready for projection.`}
                                 </>
                               )}
                             </span>
@@ -3405,7 +3409,7 @@ const PHONE_AUDIO_SINK_ID = '__phone_remote__';
                                           ? 'Message'
                                           : selectedItem.title,
                                       subtitle:
-                                        'Optional — import PPT/Word/PDF or add sermon slides',
+                                        'Import PowerPoint, Word, or PDF, or create slides',
                                       slides: [],
                                     },
                                   })
@@ -3435,12 +3439,19 @@ const PHONE_AUDIO_SINK_ID = '__phone_remote__';
                                 </>
                               ) : selectedItem.type === 'media' ? (
                                 <>
-                                  <strong>Video Slot:</strong> Choose your MP4 file before service
+                                  <strong>Media Slot:</strong> No video attached yet — select an MP4
+                                  file before service.
+                                </>
+                              ) : selectedItem.slides.length === 0 ? (
+                                <>
+                                  <strong>Song Media:</strong> No slides added yet — select a hymn
+                                  below, import a file, or attach a video.
                                 </>
                               ) : (
                                 <>
-                                  <strong>Song File:</strong> {selectedItem.slides.length} slides —
-                                  attach a video, PowerPoint (.pptx/.ppt), or .txt lyrics
+                                  <strong>Song Slides:</strong> {selectedItem.slides.length}{' '}
+                                  {selectedItem.slides.length === 1 ? 'slide' : 'slides'} ready —
+                                  edit, replace, or attach a video.
                                 </>
                               )}
                             </span>
@@ -3752,11 +3763,12 @@ const PHONE_AUDIO_SINK_ID = '__phone_remote__';
                         <div>
                           <h3>Choose a Song for {selectedItem.title}</h3>
                           <p>
-                            Pick from the built-in <strong>Baptist Hymnal</strong> (
+                            Select a hymn from the offline <strong>Baptist Hymnal</strong> (
                             {baptistHymns.length > 0
-                              ? `${baptistHymns.length} public-domain Baptist hymns`
-                              : 'A–Z & worship categories'}
-                            ), import Word/PDF/PPT, scan a song photo, or type lyrics directly below.
+                              ? `${baptistHymns.length.toLocaleString()} hymns`
+                              : 'A–Z & categories'}
+                            ), import a document or presentation, scan a hymnal photo, or enter
+                            lyrics below.
                           </p>
                         </div>
                         {selectedItem.slides.length > 0 && (
@@ -3978,9 +3990,9 @@ const PHONE_AUDIO_SINK_ID = '__phone_remote__';
                         <div>
                           <h3>{selectedItem.title} (Optional)</h3>
                           <p>
-                            Attach your MP4 video file before the service starts. Until a video is
-                            attached, clicking Live shows a clean holding title card with your
-                            church name.
+                            Select an MP4 video file for this service slot. Until a video is
+                            attached, going live displays a holding title card with your church
+                            name.
                           </p>
                         </div>
                       </div>
@@ -4765,7 +4777,7 @@ const PHONE_AUDIO_SINK_ID = '__phone_remote__';
               <span className="resource-drawer-note">
                 {selectedProgramCard
                   ? `Click Attach to link directly to “${selectedProgramCard.name}”`
-                  : 'Anything you add, import, or upload for a Sunday service appears here automatically'}
+                  : 'Items added, imported, or uploaded for your services are saved here for reuse.'}
               </span>
               {category === 'media' ? (
                 <button
@@ -4942,9 +4954,8 @@ const PHONE_AUDIO_SINK_ID = '__phone_remote__';
 
             {list.length === 0 ? (
               <div className="resource-drawer-empty">
-                No {categoryLabel.toLowerCase()} saved yet. Once you add, import, or upload items
-                for a Sunday service, your full list will automatically appear here for reuse on
-                future Sundays.
+                No saved {categoryLabel.toLowerCase()} yet. Content you add or import for a service
+                will automatically appear here for future Sundays.
               </div>
             ) : (
               <div className="resource-drawer-grid">

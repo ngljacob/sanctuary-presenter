@@ -65,7 +65,7 @@ export const ProgramSidebar: React.FC<ProgramSidebarProps> = ({
       </div>
 
       <div className="program-hint">
-        Follow your service order. Unlinked parts show their holding words automatically.
+        Follow your order of worship. Unlinked parts display holding titles automatically.
       </div>
 
       <div className="program-list">

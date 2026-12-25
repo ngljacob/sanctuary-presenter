@@ -448,8 +448,8 @@ export const HymnAiScannerModal: React.FC<HymnAiScannerModalProps> = ({
 
         <div className="modal-footer modal-footer--split">
           <div className="bible-footer-status">
-            Tip: Offline Scan works with zero internet and automatically recognizes hymns from
-            Sanctuary&apos;s 1,411-song Baptist Hymnal!
+            Offline Scan requires no internet and automatically matches songs in the 1,411-hymn
+            Baptist Hymnal.
           </div>
           <div className="modal-footer-right">
             <button type="button" className="btn btn--secondary" onClick={onClose}>
