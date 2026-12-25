@@ -52,7 +52,16 @@ export interface SanctuaryElectronAPI {
     bibleId?: string
   ) => Promise<{ bibleId: string; reference: string; text: string }>;
   openExternalUrl: (url: string) => Promise<boolean>;
-  scanHymnImage: (filePath: string, apiKey: string) => Promise<{ rawJsonText: string }>;
+  scanHymnImage: (
+    filePath: string,
+    apiKey: string
+  ) => Promise<{ rawJsonText: string; modelUsed?: string }>;
+  scanHymnImageOffline: (filePath: string) => Promise<{
+    text: string;
+    lines: string[];
+    rotationDegrees: number;
+    engine: 'windows-ocr';
+  }>;
   syncState: (snapshot: LiveOutputSnapshot) => void;
   getState: () => Promise<LiveOutputSnapshot | null>;
   getRemoteStatus: () => Promise<RemoteServerStatus | null>;

@@ -1,14 +1,21 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Camera, Check, KeyRound, Sparkles, Wand2, X } from 'lucide-react';
+import { BookOpen, Camera, Check, KeyRound, Sparkles, Wand2, WifiOff, X } from 'lucide-react';
 import { sanctuaryBridge } from '../lib/bridge';
 import {
+  baptistHymnToScannedResult,
   buildSlidesFromScannedHymn,
+  findBestHymnalMatchFromOcr,
+  parseRawOcrTextToScannedHymn,
   parseScannedHymnJson,
   ScannedHymnResult,
 } from '../lib/hymnAiParser';
+import { BaptistHymn, getBaptistHymnal } from '../lib/hymnalEngine';
 import { Slide } from '../types/presentation';
 
 const GEMINI_KEY_STORAGE = 'sanctuary:gemini-api-key';
+const SCAN_MODE_STORAGE = 'sanctuary:photo-scan-mode';
+
+type ScanMode = 'offline' | 'gemini';
 
 interface HymnAiScannerModalProps {
   targetItemTitle: string;
@@ -26,6 +33,15 @@ export const HymnAiScannerModal: React.FC<HymnAiScannerModalProps> = ({
   onApplySlides,
   onClose,
 }) => {
+  const [scanMode, setScanMode] = useState<ScanMode>(() => {
+    try {
+      const saved = localStorage.getItem(SCAN_MODE_STORAGE);
+      return saved === 'gemini' ? 'gemini' : 'offline';
+    } catch {
+      return 'offline';
+    }
+  });
+
   const [apiKey, setApiKey] = useState<string>(() => {
     try {
       return localStorage.getItem(GEMINI_KEY_STORAGE) ?? '';
@@ -33,7 +49,7 @@ export const HymnAiScannerModal: React.FC<HymnAiScannerModalProps> = ({
       return '';
     }
   });
-  const [showKeyInput, setShowKeyInput] = useState(() => !apiKey.trim());
+  const [showKeyInput, setShowKeyInput] = useState(false);
 
   const [pickedImage, setPickedImage] = useState<{
     filePath: string;
@@ -43,7 +59,11 @@ export const HymnAiScannerModal: React.FC<HymnAiScannerModalProps> = ({
 
   const [isScanning, setIsScanning] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [scanNotice, setScanNotice] = useState<string | null>(null);
   const [scanned, setScanned] = useState<ScannedHymnResult | null>(null);
+  const [rawOcrFallback, setRawOcrFallback] = useState<ScannedHymnResult | null>(null);
+  const [matchedHymnal, setMatchedHymnal] = useState<BaptistHymn | null>(null);
+  const [usingHymnalMatch, setUsingHymnalMatch] = useState(false);
   const [includeTitleSlide, setIncludeTitleSlide] = useState(true);
   const [repeatChorus, setRepeatChorus] = useState(true);
 
@@ -55,6 +75,14 @@ export const HymnAiScannerModal: React.FC<HymnAiScannerModalProps> = ({
     }
   }, [apiKey]);
 
+  useEffect(() => {
+    try {
+      localStorage.setItem(SCAN_MODE_STORAGE, scanMode);
+    } catch {
+      // Ignore
+    }
+  }, [scanMode]);
+
   const previewSlides = useMemo(() => {
     if (!scanned) return [];
     return buildSlidesFromScannedHymn(scanned, {
@@ -65,30 +93,97 @@ export const HymnAiScannerModal: React.FC<HymnAiScannerModalProps> = ({
 
   const handlePickPhoto = async () => {
     setError(null);
+    setScanNotice(null);
     const picked = await sanctuaryBridge.pickImageFile();
     if (!picked) return;
     setPickedImage(picked);
     setScanned(null);
+    setRawOcrFallback(null);
+    setMatchedHymnal(null);
+    setUsingHymnalMatch(false);
   };
 
-  const handleScan = async () => {
+  const handleScanOffline = async () => {
+    if (!pickedImage) return;
+    setIsScanning(true);
+    setError(null);
+    setScanNotice(null);
+    setMatchedHymnal(null);
+    setUsingHymnalMatch(false);
+    setRawOcrFallback(null);
+
+    try {
+      const ocr = await sanctuaryBridge.scanHymnImageOffline(pickedImage.filePath);
+      const fallbackTitle = pickedImage.fileName.replace(/\.[^.]+$/, '').trim() || 'Scanned Song';
+      const parsedOcr = parseRawOcrTextToScannedHymn(ocr.text, fallbackTitle);
+      setRawOcrFallback(parsedOcr);
+
+      // Automatically check Sanctuary's 1,411-song offline Baptist Hymnal for a spotless lyrics match
+      const hymnal = await getBaptistHymnal();
+      const matched = findBestHymnalMatchFromOcr(ocr.text, hymnal);
+      const rotNote = ocr.rotationDegrees ? ` · auto-rotated ${ocr.rotationDegrees}°` : '';
+
+      if (matched) {
+        setMatchedHymnal(matched);
+        setUsingHymnalMatch(true);
+        setScanned(baptistHymnToScannedResult(matched));
+        setScanNotice(
+          `100% Offline Scan matched "${matched.title}" in Sanctuary's Baptist Hymnal${rotNote}.`
+        );
+      } else {
+        setScanned(parsedOcr);
+        setScanNotice(
+          `Scanned 100% offline with built-in Windows OCR (${ocr.lines.length} lines read${rotNote}).`
+        );
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to scan lyrics offline.');
+    } finally {
+      setIsScanning(false);
+    }
+  };
+
+  const handleScanGemini = async () => {
     if (!pickedImage) return;
     if (!apiKey.trim()) {
       setShowKeyInput(true);
-      setError('Paste your free Gemini API key (aistudio.google.com/apikey) to scan song photos.');
+      setError(
+        'Paste your free Gemini API key (aistudio.google.com/apikey), or switch to "Offline Scan" above.'
+      );
       return;
     }
 
     setIsScanning(true);
     setError(null);
+    setScanNotice(null);
+    setMatchedHymnal(null);
+    setUsingHymnalMatch(false);
+    setRawOcrFallback(null);
+
     try {
-      const { rawJsonText } = await sanctuaryBridge.scanHymnImage(pickedImage.filePath, apiKey);
+      const { rawJsonText, modelUsed } = await sanctuaryBridge.scanHymnImage(
+        pickedImage.filePath,
+        apiKey
+      );
       const parsed = parseScannedHymnJson(rawJsonText);
       setScanned(parsed);
+      setScanNotice(
+        modelUsed
+          ? `Scanned with Gemini Vision AI (${modelUsed}).`
+          : 'Scanned with Gemini Vision AI.'
+      );
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to scan lyrics from image.');
+      setError(err instanceof Error ? err.message : 'Failed to scan lyrics with Gemini AI.');
     } finally {
       setIsScanning(false);
+    }
+  };
+
+  const handleScan = () => {
+    if (scanMode === 'offline') {
+      void handleScanOffline();
+    } else {
+      void handleScanGemini();
     }
   };
 
@@ -105,11 +200,11 @@ export const HymnAiScannerModal: React.FC<HymnAiScannerModalProps> = ({
           <div>
             <h2 id="ai-scanner-title" className="gallery-title">
               <Sparkles size={17} className="gallery-title-icon" />
-              AI Song Photo Scanner → {targetItemTitle}
+              Song Photo Scanner → {targetItemTitle}
             </h2>
             <p className="modal-subtitle">
-              Upload a photo of a hymnal page or lyric sheet — AI automatically types clean
-              Title, Verse, Chorus, Verse, Chorus slides for you.
+              Upload a photo of a hymnal page or lyric sheet — automatically creates clean
+              Title, Verse, Chorus, Verse, Chorus slides (100% offline or with Gemini Vision AI).
             </p>
           </div>
           <button type="button" className="icon-btn" onClick={onClose} aria-label="Close scanner">
@@ -117,30 +212,65 @@ export const HymnAiScannerModal: React.FC<HymnAiScannerModalProps> = ({
           </button>
         </div>
 
-        {/* Optional Gemini API key setup */}
+        {/* Scanner Engine Mode Switcher: 100% Offline OCR vs Online Gemini Vision AI */}
         <div className="scanner-key-bar">
-          <div className="scanner-key-status">
-            <KeyRound size={13} />
-            <span>
-              {apiKey.trim()
-                ? 'Gemini Vision AI connected (key saved locally)'
-                : 'Needs a free Gemini API key from aistudio.google.com/apikey'}
-            </span>
+          <div className="bible-version-segmented" role="group" aria-label="Photo scanner engine">
+            <button
+              type="button"
+              className={`bible-seg-btn ${scanMode === 'offline' ? 'active' : ''}`}
+              onClick={() => {
+                setScanMode('offline');
+                setError(null);
+              }}
+            >
+              <WifiOff size={12} style={{ marginRight: 5, verticalAlign: -2 }} />
+              Offline Scan (No Internet)
+            </button>
+            <button
+              type="button"
+              className={`bible-seg-btn ${scanMode === 'gemini' ? 'active' : ''}`}
+              onClick={() => {
+                setScanMode('gemini');
+                setError(null);
+                if (!apiKey.trim()) setShowKeyInput(true);
+              }}
+            >
+              <Sparkles size={12} style={{ marginRight: 5, verticalAlign: -2 }} />
+              Gemini Vision AI (Online)
+            </button>
           </div>
-          <button
-            type="button"
-            className="btn btn--secondary btn--xs"
-            onClick={() => setShowKeyInput((prev) => !prev)}
-          >
-            {showKeyInput ? 'Hide API Key' : 'Configure API Key'}
-          </button>
+
+          {scanMode === 'offline' ? (
+            <div className="scanner-key-status">
+              <BookOpen size={13} />
+              <span>Built-in Windows OCR + 1,411-Hymn Auto-Match · Zero API key needed</span>
+            </div>
+          ) : (
+            <div className="scanner-key-actions">
+              <div className="scanner-key-status">
+                <KeyRound size={13} />
+                <span>
+                  {apiKey.trim()
+                    ? 'Gemini Vision AI connected (auto-model discovery)'
+                    : 'Needs a free Gemini API key'}
+                </span>
+              </div>
+              <button
+                type="button"
+                className="btn btn--secondary btn--xs"
+                onClick={() => setShowKeyInput((prev) => !prev)}
+              >
+                {showKeyInput ? 'Hide Key' : 'API Key'}
+              </button>
+            </div>
+          )}
         </div>
 
-        {showKeyInput && (
+        {scanMode === 'gemini' && showKeyInput && (
           <div className="bible-esv-setup">
             <div className="bible-esv-setup-text">
               Get a free Gemini API key at <code>aistudio.google.com/apikey</code> and paste it
-              below. It stays private on this laptop.
+              below. Sanctuary automatically selects the newest active Gemini model for your key.
             </div>
             <input
               type="password"
@@ -152,9 +282,44 @@ export const HymnAiScannerModal: React.FC<HymnAiScannerModalProps> = ({
           </div>
         )}
 
+        {scanNotice && (
+          <div className="scanner-success-bar">
+            <span>{scanNotice}</span>
+            {matchedHymnal && rawOcrFallback && (
+              <button
+                type="button"
+                className="btn btn--secondary btn--xs"
+                onClick={() => {
+                  if (usingHymnalMatch) {
+                    setUsingHymnalMatch(false);
+                    setScanned(rawOcrFallback);
+                  } else {
+                    setUsingHymnalMatch(true);
+                    setScanned(baptistHymnToScannedResult(matchedHymnal));
+                  }
+                }}
+              >
+                {usingHymnalMatch ? 'Switch to Raw Photo OCR' : 'Use Clean Hymnal Lyrics'}
+              </button>
+            )}
+          </div>
+        )}
+
         {error && (
           <div className="import-error-bar">
             <span>{error}</span>
+            {scanMode === 'gemini' && (
+              <button
+                type="button"
+                className="btn btn--secondary btn--xs"
+                onClick={() => {
+                  setScanMode('offline');
+                  setError(null);
+                }}
+              >
+                Use Offline Scan Instead
+              </button>
+            )}
           </div>
         )}
 
@@ -190,7 +355,7 @@ export const HymnAiScannerModal: React.FC<HymnAiScannerModalProps> = ({
               >
                 <Camera size={28} />
                 <strong>Choose a picture of the hymn or song lyrics</strong>
-                <span>Supports PNG, JPG, WEBP — photos of hymnals or printed sheets</span>
+                <span>Supports PNG, JPG, WEBP — upright or sideways hymnal photos</span>
               </button>
             )}
 
@@ -198,10 +363,16 @@ export const HymnAiScannerModal: React.FC<HymnAiScannerModalProps> = ({
               type="button"
               className="btn btn--primary btn--full"
               disabled={!pickedImage || isScanning}
-              onClick={() => void handleScan()}
+              onClick={handleScan}
             >
               <Wand2 size={15} />
-              {isScanning ? 'Reading lyrics with AI...' : 'Scan & Format Lyrics with AI'}
+              {isScanning
+                ? scanMode === 'offline'
+                  ? 'Scanning offline (auto-rotating if sideways)...'
+                  : 'Reading lyrics with Gemini AI...'
+                : scanMode === 'offline'
+                  ? 'Scan & Format Lyrics (100% Offline)'
+                  : 'Scan & Format Lyrics with Gemini AI'}
             </button>
           </div>
 
@@ -262,7 +433,12 @@ export const HymnAiScannerModal: React.FC<HymnAiScannerModalProps> = ({
               </div>
             ) : (
               <div className="bible-empty">
-                Pick a photo on the left and click <strong>Scan &amp; Format Lyrics with AI</strong>
+                Pick a photo on the left and click{' '}
+                <strong>
+                  {scanMode === 'offline'
+                    ? 'Scan & Format Lyrics (100% Offline)'
+                    : 'Scan & Format Lyrics with Gemini AI'}
+                </strong>
                 . Sanctuary will automatically create a Title slide on page 1 followed by clean
                 Verse → Chorus → Verse → Chorus slides.
               </div>
@@ -272,7 +448,8 @@ export const HymnAiScannerModal: React.FC<HymnAiScannerModalProps> = ({
 
         <div className="modal-footer modal-footer--split">
           <div className="bible-footer-status">
-            Tip: After applying, you can fine-tune any slide in Edit Slides.
+            Tip: Offline Scan works with zero internet and automatically recognizes hymns from
+            Sanctuary&apos;s 1,411-song Baptist Hymnal!
           </div>
           <div className="modal-footer-right">
             <button type="button" className="btn btn--secondary" onClick={onClose}>
@@ -286,7 +463,11 @@ export const HymnAiScannerModal: React.FC<HymnAiScannerModalProps> = ({
                 if (!scanned) return;
                 onApplySlides({
                   title: scanned.title,
-                  subtitle: scanned.subtitle || `AI Scanned (${previewSlides.length} slides)`,
+                  subtitle:
+                    scanned.subtitle ||
+                    (scanMode === 'offline'
+                      ? `Offline Scanned (${previewSlides.length} slides)`
+                      : `AI Scanned (${previewSlides.length} slides)`),
                   author: scanned.author,
                   slides: previewSlides,
                 });

@@ -372,11 +372,23 @@ export const sanctuaryBridge = {
   async scanHymnImage(
     filePath: string,
     apiKey: string
-  ): Promise<{ rawJsonText: string }> {
+  ): Promise<{ rawJsonText: string; modelUsed?: string }> {
     if (window.sanctuaryAPI) {
       return window.sanctuaryAPI.scanHymnImage(filePath, apiKey);
     }
     throw new Error('AI Song Photo Scanner requires the Sanctuary Electron desktop app.');
+  },
+
+  async scanHymnImageOffline(filePath: string): Promise<{
+    text: string;
+    lines: string[];
+    rotationDegrees: number;
+    engine: 'windows-ocr';
+  }> {
+    if (window.sanctuaryAPI) {
+      return window.sanctuaryAPI.scanHymnImageOffline(filePath);
+    }
+    throw new Error('Offline Song Photo Scanner requires the Sanctuary Electron desktop app.');
   },
 
   syncState(snapshot: LiveOutputSnapshot): void {

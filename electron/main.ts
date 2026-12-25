@@ -6,6 +6,7 @@ import { Readable } from 'stream';
 import { pathToFileURL } from 'url';
 import { DisplayManager, getPreloadPath } from './displayManager';
 import { importDocumentFile } from './documentImporter';
+import { runOfflineWindowsOcr } from './offlineOcr';
 import { importPowerPointFile } from './pptImporter';
 import { PhoneRemoteServer, RemoteStatePayload } from './remoteServer';
 import { DisplayAssignments, OutputRole } from './types';
@@ -494,6 +495,68 @@ function registerIpcHandlers(): void {
   });
 
   ipcMain.handle(
+    'sanctuary:scan-hymn-image-offline',
+    async (_event, filePath: string) => {
+      return runOfflineWindowsOcr(filePath);
+    }
+  );
+
+  let cachedWorkingGeminiModel: string | null = null;
+
+  const discoverGeminiVisionModels = async (cleanKey: string): Promise<string[]> => {
+    try {
+      const listUrl = `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(cleanKey)}`;
+      const resp = await net.fetch(listUrl);
+      if (!resp.ok) return [];
+      const data = (await resp.json()) as {
+        models?: Array<{
+          name?: string;
+          supportedGenerationMethods?: string[];
+        }>;
+      };
+      const candidates = (data.models ?? [])
+        .filter((m) => {
+          const name = (m.name ?? '').toLowerCase();
+          const methods = m.supportedGenerationMethods ?? [];
+          if (!methods.includes('generateContent')) return false;
+          if (!name.includes('gemini')) return false;
+          if (
+            name.includes('embedding') ||
+            name.includes('imagen') ||
+            name.includes('veo') ||
+            name.includes('tts') ||
+            name.includes('audio') ||
+            name.includes('robotics') ||
+            name.includes('computer-use')
+          ) {
+            return false;
+          }
+          return true;
+        })
+        .map((m) => (m.name ?? '').replace(/^models\//, ''))
+        .filter(Boolean);
+
+      // Rank newest Flash models first, then Pro models
+      const scoreModel = (name: string): number => {
+        let s = 0;
+        if (name.includes('flash')) s += 50;
+        if (name.includes('pro')) s += 30;
+        if (name.includes('lite')) s += 10;
+        if (name.includes('3')) s += 40;
+        else if (name.includes('2.5')) s += 30;
+        else if (name.includes('2.0')) s += 20;
+        if (name.includes('latest')) s += 25;
+        if (name.includes('exp') || name.includes('preview')) s -= 5;
+        return s;
+      };
+
+      return candidates.sort((a, b) => scoreModel(b) - scoreModel(a));
+    } catch {
+      return [];
+    }
+  };
+
+  ipcMain.handle(
     'sanctuary:scan-hymn-image',
     async (_event, filePath: string, apiKey: string) => {
       const cleanKey = apiKey.trim();
@@ -518,11 +581,12 @@ function registerIpcHandlers(): void {
 
       const prompt = `You are a church presentation assistant. Transcribe the Christian hymn or worship song shown in this photo into clean JSON for projection slides.
 Rules:
-1. Ignore musical staff notation, chord symbols (like G, C, Am7), tempo marks, and page numbers.
-2. Extract the song title, optional hymn number/key subtitle, and optional author.
-3. Organize lyrics cleanly into sections with type "verse", "chorus", "bridge", or "ending".
-4. Keep lines clean, properly capitalized, and natural to sing (4 lines per stanza where natural).
-5. Return ONLY valid JSON matching this exact shape:
+1. The photo may be rotated sideways (90 degrees). Read it in its natural upright orientation.
+2. Ignore musical staff notation, chord symbols (like G, C, Am7), tempo marks, and page numbers.
+3. Extract the song title, optional hymn number/key subtitle, and optional author.
+4. Organize lyrics cleanly into sections with type "verse", "chorus", "bridge", or "ending".
+5. Keep lines clean, properly capitalized, and natural to sing (4 lines per stanza where natural).
+6. Return ONLY valid JSON matching this exact shape:
 {
   "title": "Song Title",
   "subtitle": "Optional hymn # or key",
@@ -533,52 +597,92 @@ Rules:
   ]
 }`;
 
-      const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(cleanKey)}`;
-      const resp = await net.fetch(endpoint, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          contents: [
-            {
-              parts: [
-                { text: prompt },
-                { inlineData: { mimeType, data: base64Data } },
-              ],
-            },
-          ],
-          generationConfig: {
-            responseMimeType: 'application/json',
-            temperature: 0.1,
+      const requestBody = JSON.stringify({
+        contents: [
+          {
+            parts: [
+              { text: prompt },
+              { inlineData: { mimeType, data: base64Data } },
+            ],
           },
-        }),
+        ],
+        generationConfig: {
+          responseMimeType: 'application/json',
+          temperature: 0.1,
+        },
       });
 
-      if (!resp.ok) {
-        const errBody = await resp.text().catch(() => '');
-        if (resp.status === 400 || resp.status === 401 || resp.status === 403) {
+      const tryModel = async (modelName: string) => {
+        const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelName)}:generateContent?key=${encodeURIComponent(cleanKey)}`;
+        const resp = await net.fetch(endpoint, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: requestBody,
+        });
+        return resp;
+      };
+
+      // Build ordered list of models to try: cached working model -> discovered live models -> sensible defaults
+      const initialCandidates = cachedWorkingGeminiModel
+        ? [cachedWorkingGeminiModel]
+        : ['gemini-flash-latest', 'gemini-2.5-flash-lite', 'gemini-2.0-flash'];
+
+      let discovered: string[] | null = null;
+      const tried = new Set<string>();
+      let lastErrorStatus = 0;
+      let lastErrorBody = '';
+
+      const queue = [...initialCandidates];
+
+      while (queue.length > 0) {
+        const modelName = queue.shift()!;
+        if (tried.has(modelName)) continue;
+        tried.add(modelName);
+
+        const resp = await tryModel(modelName);
+
+        if (resp.ok) {
+          cachedWorkingGeminiModel = modelName;
+          const payload = (await resp.json()) as {
+            candidates?: Array<{
+              content?: { parts?: Array<{ text?: string }> };
+            }>;
+          };
+          const text =
+            payload.candidates?.[0]?.content?.parts
+              ?.map((p) => p.text ?? '')
+              .join('')
+              .trim() ?? '';
+
+          if (!text) {
+            throw new Error('AI returned an empty response. Try a clearer photo of the lyrics.');
+          }
+
+          return { rawJsonText: text, modelUsed: modelName };
+        }
+
+        lastErrorStatus = resp.status;
+        lastErrorBody = await resp.text().catch(() => '');
+
+        // Auth/key errors: fail fast with a clear message
+        if (resp.status === 401 || resp.status === 403) {
           throw new Error(
-            'Gemini API key was rejected or invalid. Please verify your key from aistudio.google.com/apikey.'
+            'Gemini API key was rejected or invalid. Please verify your key from aistudio.google.com/apikey (or switch to Offline Scan).'
           );
         }
-        throw new Error(`AI scan failed (HTTP ${resp.status}): ${errBody.slice(0, 140)}`);
+
+        // Model unavailable/deprecated (404) or quota/rate limit (429): auto-discover active models for this key!
+        if ((resp.status === 404 || resp.status === 429 || resp.status === 400) && discovered === null) {
+          discovered = await discoverGeminiVisionModels(cleanKey);
+          for (const m of discovered) {
+            if (!tried.has(m)) queue.push(m);
+          }
+        }
       }
 
-      const payload = (await resp.json()) as {
-        candidates?: Array<{
-          content?: { parts?: Array<{ text?: string }> };
-        }>;
-      };
-      const text =
-        payload.candidates?.[0]?.content?.parts
-          ?.map((p) => p.text ?? '')
-          .join('')
-          .trim() ?? '';
-
-      if (!text) {
-        throw new Error('AI returned an empty response. Try a clearer photo of the lyrics.');
-      }
-
-      return { rawJsonText: text };
+      throw new Error(
+        `Gemini AI scan failed (HTTP ${lastErrorStatus}): ${lastErrorBody.slice(0, 140)} — Tip: Switch to "Offline Scan" above to scan without internet or an API key.`
+      );
     }
   );
 }

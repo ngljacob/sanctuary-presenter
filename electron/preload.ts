@@ -63,8 +63,16 @@ const sanctuaryAPI = {
   scanHymnImage: (
     filePath: string,
     apiKey: string
-  ): Promise<{ rawJsonText: string }> =>
+  ): Promise<{ rawJsonText: string; modelUsed?: string }> =>
     ipcRenderer.invoke('sanctuary:scan-hymn-image', filePath, apiKey),
+  scanHymnImageOffline: (
+    filePath: string
+  ): Promise<{
+    text: string;
+    lines: string[];
+    rotationDegrees: number;
+    engine: 'windows-ocr';
+  }> => ipcRenderer.invoke('sanctuary:scan-hymn-image-offline', filePath),
   syncState: (snapshot: unknown): void => {
     ipcRenderer.send('sanctuary:sync-state', snapshot);
   },
