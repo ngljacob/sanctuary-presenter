@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlignCenter,
   AlignLeft,
@@ -17,10 +17,12 @@ import {
   LayoutTemplate,
   Palette,
   Plus,
+  Redo2,
   RotateCcw,
   Sparkles,
   Trash2,
   Type,
+  Undo2,
 } from 'lucide-react';
 import {
   SINGLE_SLIDE_LAYOUT_PRESETS,
@@ -78,6 +80,7 @@ interface InlineSlideDesignerProps {
     secondaryVersion: BibleVersionId | null;
     layout: 'per-verse' | 'grouped';
   }) => void | Promise<void>;
+  onReplaceSlides?: (slides: Slide[]) => void;
   onSendCurrentLive: (slideIndex: number) => void;
   onClose: () => void;
 }
@@ -122,11 +125,85 @@ export const InlineSlideDesigner: React.FC<InlineSlideDesignerProps> = ({
   onOpenSlideThemePicker,
   onOpenTemplatesGallery,
   onSwitchBibleConfig,
+  onReplaceSlides,
   onSendCurrentLive,
   onClose,
 }) => {
   const [activeTab, setActiveTab] = useState<DesignerTab>('content');
   const [switchingBible, setSwitchingBible] = useState(false);
+
+  // Quick Undo / Redo (Ctrl+Z / Ctrl+Y) slide snapshot history
+  const [undoStack, setUndoStack] = useState<Slide[][]>([]);
+  const [redoStack, setRedoStack] = useState<Slide[][]>([]);
+  const lastSlidesJsonRef = useRef<string>(JSON.stringify(item.slides));
+  const lastItemIdRef = useRef<string>(item.id);
+  const skipNextHistoryRef = useRef<boolean>(false);
+
+  useEffect(() => {
+    const serialized = JSON.stringify(item.slides);
+    if (lastItemIdRef.current !== item.id) {
+      lastItemIdRef.current = item.id;
+      lastSlidesJsonRef.current = serialized;
+      setUndoStack([]);
+      setRedoStack([]);
+      return;
+    }
+    if (serialized === lastSlidesJsonRef.current) return;
+    if (skipNextHistoryRef.current) {
+      skipNextHistoryRef.current = false;
+      lastSlidesJsonRef.current = serialized;
+      return;
+    }
+    try {
+      const prevSlides = JSON.parse(lastSlidesJsonRef.current) as Slide[];
+      setUndoStack((prev) => [...prev.slice(-29), prevSlides]);
+      setRedoStack([]);
+    } catch {
+      // Ignore
+    }
+    lastSlidesJsonRef.current = serialized;
+  }, [item.id, item.slides]);
+
+  const handleUndo = () => {
+    if (!onReplaceSlides || undoStack.length === 0) return;
+    const previous = undoStack[undoStack.length - 1];
+    const currentSnapshot = JSON.parse(JSON.stringify(item.slides)) as Slide[];
+    skipNextHistoryRef.current = true;
+    setUndoStack((prev) => prev.slice(0, -1));
+    setRedoStack((prev) => [...prev.slice(-29), currentSnapshot]);
+    onReplaceSlides(previous);
+  };
+
+  const handleRedo = () => {
+    if (!onReplaceSlides || redoStack.length === 0) return;
+    const next = redoStack[redoStack.length - 1];
+    const currentSnapshot = JSON.parse(JSON.stringify(item.slides)) as Slide[];
+    skipNextHistoryRef.current = true;
+    setRedoStack((prev) => prev.slice(0, -1));
+    setUndoStack((prev) => [...prev.slice(-29), currentSnapshot]);
+    onReplaceSlides(next);
+  };
+
+  useEffect(() => {
+    if (!onReplaceSlides) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey)) return;
+      const key = e.key.toLowerCase();
+      if (key === 'z' && !e.shiftKey) {
+        if (undoStack.length > 0) {
+          e.preventDefault();
+          handleUndo();
+        }
+      } else if (key === 'y' || (key === 'z' && e.shiftKey)) {
+        if (redoStack.length > 0) {
+          e.preventDefault();
+          handleRedo();
+        }
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  });
 
   const scriptureMeta = useMemo(() => inferScriptureMetaFromItem(item), [item]);
 
@@ -325,6 +402,30 @@ export const InlineSlideDesigner: React.FC<InlineSlideDesignerProps> = ({
         </div>
 
         <div className="inline-designer-top-actions">
+          {onReplaceSlides && (
+            <>
+              <button
+                type="button"
+                className="btn btn--secondary btn--xs"
+                onClick={handleUndo}
+                disabled={undoStack.length === 0}
+                title="Undo last slide edit (Ctrl+Z)"
+              >
+                <Undo2 size={12} />
+                Undo
+              </button>
+              <button
+                type="button"
+                className="btn btn--secondary btn--xs"
+                onClick={handleRedo}
+                disabled={redoStack.length === 0}
+                title="Redo slide edit (Ctrl+Y)"
+              >
+                <Redo2 size={12} />
+                Redo
+              </button>
+            </>
+          )}
           <button
             type="button"
             className="btn btn--secondary btn--xs"

@@ -95,6 +95,8 @@ import {
   savePresentationState,
 } from '../state/presentationReducer';
 import {
+  AnnouncementLoopState,
+  CountdownState,
   DisplayAssignments,
   DisplayStatus,
   ProgramPart,
@@ -105,10 +107,12 @@ import {
   ServiceItem,
   ServiceItemType,
   Slide,
+  StageAlertState,
   ThemeId,
 } from '../types/presentation';
 import { AddSlideModal } from './AddSlideModal';
 import { BiblePanelModal } from './BiblePanelModal';
+import { ChurchToolsModal, ChurchToolTab } from './ChurchToolsModal';
 import { DisplaySettingsModal } from './DisplaySettingsModal';
 import { HymnAiScannerModal } from './HymnAiScannerModal';
 import { HymnalLibraryModal } from './HymnalLibraryModal';
@@ -119,6 +123,7 @@ import { PhoneRemoteModal } from './PhoneRemoteModal';
 import { PptTemplatesModal } from './PptTemplatesModal';
 import { ProgramPartModal } from './ProgramPartModal';
 import { ProgramSidebar } from './ProgramSidebar';
+import { SanctuaryBrandLogo } from './SanctuaryBrandLogo';
 import { resolveSlideFontCss } from './SermonElements';
 import { ServicesManagerModal } from './ServicesManagerModal';
 import { ThemeGalleryModal } from './ThemeGalleryModal';
@@ -240,6 +245,44 @@ export const OperatorConsole: React.FC = () => {
   >(null);
   const [showDisplaySettings, setShowDisplaySettings] = useState(false);
   const [showPhoneRemote, setShowPhoneRemote] = useState(false);
+  const [churchToolsModal, setChurchToolsModal] = useState<{
+    open: boolean;
+    tab: ChurchToolTab;
+  }>({ open: false, tab: 'countdown' });
+
+  // Pre-Service Countdown Timer (with optional background music auto-fadeout)
+  const [countdown, setCountdown] = useState<CountdownState>({
+    active: false,
+    endsAt: null,
+    durationSeconds: 300,
+    label: 'Service Begins In',
+    showChurchLogo: true,
+  });
+  const countdownAudioRef = useRef<HTMLAudioElement | null>(null);
+
+  // Announcements / Photo Slideshow Loop (persisted locally)
+  const [announcementLoop, setAnnouncementLoop] = useState<AnnouncementLoopState>(() => {
+    try {
+      const raw = localStorage.getItem('sanctuary:announcements-loop');
+      if (raw) {
+        const parsed = JSON.parse(raw) as Partial<AnnouncementLoopState>;
+        if (Array.isArray(parsed.slides)) {
+          return {
+            active: false,
+            intervalSeconds: parsed.intervalSeconds || 8,
+            currentIndex: 0,
+            slides: parsed.slides,
+          };
+        }
+      }
+    } catch {
+      // Ignore
+    }
+    return { active: false, intervalSeconds: 8, currentIndex: 0, slides: [] };
+  });
+
+  // Private Stage Alert Banner (Monitor ONLY — never shown on Congregation TV)
+  const [stageAlert, setStageAlert] = useState<StageAlertState | null>(null);
   const [pptTemplatesModal, setPptTemplatesModal] = useState<{
     open: boolean;
     targetItem: { id: string; title: string } | null;
@@ -304,7 +347,113 @@ const PHONE_AUDIO_SINK_ID = '__phone_remote__';
 
   const searchInputRef = useRef<HTMLInputElement>(null);
 
-  const snapshot = useMemo(() => buildLiveSnapshot(state), [state]);
+  const snapshot = useMemo(
+    () => ({
+      ...buildLiveSnapshot(state),
+      countdown,
+      announcementLoop,
+      stageAlert,
+    }),
+    [state, countdown, announcementLoop, stageAlert]
+  );
+
+  // Persist announcement slides so they stay ready every Sunday
+  useEffect(() => {
+    try {
+      localStorage.setItem(
+        'sanctuary:announcements-loop',
+        JSON.stringify({
+          intervalSeconds: announcementLoop.intervalSeconds,
+          slides: announcementLoop.slides,
+        })
+      );
+    } catch {
+      // Ignore
+    }
+  }, [announcementLoop.intervalSeconds, announcementLoop.slides]);
+
+  // Auto-advance Announcements Slideshow Loop while active
+  useEffect(() => {
+    if (!announcementLoop.active || announcementLoop.slides.length <= 1) return;
+    const ms = Math.max(3, announcementLoop.intervalSeconds) * 1000;
+    const id = window.setInterval(() => {
+      setAnnouncementLoop((prev) => ({
+        ...prev,
+        currentIndex:
+          prev.slides.length > 0 ? (prev.currentIndex + 1) % prev.slides.length : 0,
+      }));
+    }, ms);
+    return () => window.clearInterval(id);
+  }, [announcementLoop.active, announcementLoop.intervalSeconds, announcementLoop.slides.length]);
+
+  // Pre-Service Countdown background audio playback + automatic 3-second smooth fadeout
+  useEffect(() => {
+    const fadeOutAndStop = () => {
+      const audio = countdownAudioRef.current;
+      if (!audio) return;
+      const startVol = audio.volume;
+      let step = 0;
+      const steps = 15;
+      const fadeId = window.setInterval(() => {
+        step += 1;
+        audio.volume = Math.max(0, startVol * (1 - step / steps));
+        if (step >= steps) {
+          window.clearInterval(fadeId);
+          audio.pause();
+          audio.currentTime = 0;
+        }
+      }, 200);
+    };
+
+    if (!countdown.active || !countdown.audioUrl) {
+      fadeOutAndStop();
+      return;
+    }
+
+    let audio = countdownAudioRef.current;
+    if (!audio || audio.dataset.src !== countdown.audioUrl) {
+      if (audio) audio.pause();
+      audio = new Audio(countdown.audioUrl);
+      audio.loop = true;
+      audio.dataset.src = countdown.audioUrl;
+      countdownAudioRef.current = audio;
+    }
+    audio.volume = state.isMuted ? 0 : Math.max(0, Math.min(1, state.volume / 100));
+    audio.play().catch(() => {});
+
+    // Auto-fade music out smoothly 3 seconds before countdown ends & stop timer at 00:00
+    const endsAt = countdown.endsAt;
+    if (!endsAt) return;
+    const checkId = window.setInterval(() => {
+      const rem = endsAt - Date.now();
+      if (rem <= 3000 && rem > 0 && countdownAudioRef.current) {
+        const targetVol = state.isMuted ? 0 : Math.max(0, Math.min(1, state.volume / 100));
+        countdownAudioRef.current.volume = Math.max(0, targetVol * (rem / 3000));
+      }
+      if (rem <= 0) {
+        window.clearInterval(checkId);
+        fadeOutAndStop();
+        setCountdown((prev) => ({ ...prev, active: false, endsAt: null }));
+      }
+    }, 250);
+
+    return () => window.clearInterval(checkId);
+  }, [countdown.active, countdown.audioUrl, countdown.endsAt, state.isMuted, state.volume]);
+
+  // Automatically clear Pre-Service Countdown / Announcements Loop when live slide changes
+  const liveTvKey = state.liveTv ? `${state.liveTv.itemId}:${state.liveTv.slideIndex}` : '';
+  const prevLiveTvKeyRef = useRef(liveTvKey);
+  useEffect(() => {
+    if (prevLiveTvKeyRef.current !== liveTvKey) {
+      prevLiveTvKeyRef.current = liveTvKey;
+      if (countdown.active) {
+        setCountdown((prev) => ({ ...prev, active: false, endsAt: null }));
+      }
+      if (announcementLoop.active) {
+        setAnnouncementLoop((prev) => ({ ...prev, active: false }));
+      }
+    }
+  }, [liveTvKey, countdown.active, announcementLoop.active]);
 
   // Determine whether center panel is viewing an unlinked Program Holding Card or a Service Item
   const selectedProgramCardId = useMemo(
@@ -1227,6 +1376,73 @@ const PHONE_AUDIO_SINK_ID = '__phone_remote__';
     setCustomTemplate(null);
   };
 
+  const handleExportServiceFile = async (): Promise<string | null> => {
+    const bundle = {
+      format: 'sanctuary-service-v1',
+      exportedAt: new Date().toISOString(),
+      churchName: state.churchName,
+      serviceName: state.activeServiceName ?? 'Sunday Service',
+      serviceDate: state.activeServiceDate ?? new Date().toISOString().slice(0, 10),
+      themeId: state.themeId,
+      subtleMotion: state.subtleMotion,
+      viewerAdjust: state.viewerAdjust,
+      program: state.program,
+      items: state.items,
+      announcements: announcementLoop.slides,
+    };
+    const suggested = state.activeServiceName || `Sanctuary-${bundle.serviceDate}`;
+    const saved = await sanctuaryBridge.exportServiceFile(
+      suggested,
+      JSON.stringify(bundle, null, 2)
+    );
+    return saved?.fileName ?? null;
+  };
+
+  const handleImportServiceFile = async (): Promise<string | null> => {
+    const picked = await sanctuaryBridge.importServiceFile();
+    if (!picked) return null;
+    try {
+      const parsed = JSON.parse(picked.jsonText) as {
+        serviceName?: string;
+        serviceDate?: string;
+        themeId?: ThemeId;
+        subtleMotion?: boolean;
+        viewerAdjust?: typeof state.viewerAdjust;
+        program?: ProgramPart[];
+        items?: ServiceItem[];
+        announcements?: AnnouncementLoopState['slides'];
+      };
+      if (!Array.isArray(parsed.items) || !Array.isArray(parsed.program)) {
+        return null;
+      }
+      const plan: SavedServicePlan = {
+        id: `imported-${Date.now()}`,
+        name: parsed.serviceName || picked.fileName.replace(/\.[^.]+$/, ''),
+        serviceDate: parsed.serviceDate || new Date().toISOString().slice(0, 10),
+        updatedAt: new Date().toISOString(),
+        themeId: parsed.themeId ?? state.themeId,
+        subtleMotion: Boolean(parsed.subtleMotion),
+        viewerAdjust: parsed.viewerAdjust ?? state.viewerAdjust,
+        program: parsed.program,
+        items: parsed.items,
+      };
+      const updatedList = upsertSavedService(plan);
+      setSavedServices(updatedList);
+      dispatch({ type: 'LOAD_SERVICE_PLAN', plan });
+      setChurchLibrary(recordServiceItemsInLibrary(plan.items));
+      if (Array.isArray(parsed.announcements) && parsed.announcements.length > 0) {
+        setAnnouncementLoop((prev) => ({
+          ...prev,
+          active: false,
+          slides: parsed.announcements!,
+        }));
+      }
+      return `Loaded "${plan.name}" (${plan.items.length} items)!`;
+    } catch {
+      return null;
+    }
+  };
+
   const handleQuickAddBible = async (
     parsed: ParsedReference,
     version: 'kjv' | 'hiligaynon' | 'esv' | 'niv',
@@ -1803,13 +2019,7 @@ const PHONE_AUDIO_SINK_ID = '__phone_remote__';
       <header className="topbar">
         <div className="topbar-left">
           <div className="brand-mark">
-            <img
-              src="./sanctuary-logo.png"
-              alt="Sanctuary"
-              className="brand-logo-img"
-              width={24}
-              height={24}
-            />
+            <SanctuaryBrandLogo theme={uiTheme} size={28} />
             <span className="brand-name">SANCTUARY</span>
             <span className="operator-role-pill" title="This laptop window is your private Operator Control screen">
               <Laptop size={11} />
@@ -1870,8 +2080,8 @@ const PHONE_AUDIO_SINK_ID = '__phone_remote__';
                   void handleQuickAddBible(searchResults.parsedBibleRef, 'kjv', false);
                 }
               }}
-              placeholder="Type verse (e.g. john3:15-19) or search hymns, program... (Ctrl+F)"
-              aria-label="Type a Bible verse or search program, hymns, and slides"
+              placeholder="Search Scripture (e.g. John 3:16) or items..."
+              aria-label="Search Scripture or service items"
             />
             {searchQuery && (
               <button
@@ -2175,6 +2385,28 @@ const PHONE_AUDIO_SINK_ID = '__phone_remote__';
           >
             <SlidersHorizontal size={13} />
             <span>Adjust</span>
+          </button>
+
+          <button
+            type="button"
+            className={`topbar-pill ${
+              countdown.active || announcementLoop.active || stageAlert?.active
+                ? 'topbar-pill--phone-active'
+                : ''
+            }`}
+            onClick={() => setChurchToolsModal({ open: true, tab: 'countdown' })}
+            title="Pre-Service Countdown Timer, Announcements Loop, Monitor Stage Alert & Livestream Lower-Third"
+          >
+            <Radio size={13} />
+            <span>
+              {countdown.active
+                ? 'Countdown'
+                : announcementLoop.active
+                  ? 'Looping'
+                  : stageAlert?.active
+                    ? 'Alert ON'
+                    : 'Tools'}
+            </span>
           </button>
 
           <button
@@ -2807,6 +3039,13 @@ const PHONE_AUDIO_SINK_ID = '__phone_remote__';
                   ? (cfg) => handleSwitchItemBibleConfig(selectedItem, cfg)
                   : undefined
               }
+              onReplaceSlides={(slides) =>
+                dispatch({
+                  type: 'UPDATE_ITEM',
+                  itemId: selectedItem.id,
+                  patch: { slides },
+                })
+              }
               onSendCurrentLive={(slideIndex) =>
                 dispatch({
                   type: 'GO_LIVE',
@@ -3166,7 +3405,7 @@ const PHONE_AUDIO_SINK_ID = '__phone_remote__';
                                 Clear Video
                               </button>
                             )}
-                            {selectedItem.type === 'hymn' && (
+                            {selectedItem.type === 'hymn' && selectedItem.slides.length > 0 && (
                               <>
                                 <button
                                   type="button"
@@ -3180,7 +3419,7 @@ const PHONE_AUDIO_SINK_ID = '__phone_remote__';
                                       },
                                     })
                                   }
-                                  title="Browse all 743 public-domain Baptist hymns A–Z or by worship category"
+                                  title="Browse all 1,411 public-domain Baptist hymns A–Z or by worship category"
                                 >
                                   <Music size={13} />
                                   Baptist Hymnal
@@ -3189,22 +3428,20 @@ const PHONE_AUDIO_SINK_ID = '__phone_remote__';
                                   type="button"
                                   className="btn btn--secondary btn--sm btn--ai"
                                   onClick={() => setAiScannerTargetItemId(selectedItem.id)}
-                                  title="Upload a photo of the hymn — AI types clean Title, Verse & Chorus slides"
+                                  title="Scan a hymnal photo offline or with AI to generate clean slides"
                                 >
                                   <Sparkles size={13} />
-                                  Scan Photo (AI)
+                                  Scan Photo
                                 </button>
-                                {selectedItem.slides.length > 0 && (
-                                  <button
-                                    type="button"
-                                    className="btn btn--secondary btn--sm"
-                                    onClick={() => setInlineEditMode(true)}
-                                    title="Open enlarged inline Canva-style Slide Designer"
-                                  >
-                                    <Pencil size={13} />
-                                    Edit
-                                  </button>
-                                )}
+                                <button
+                                  type="button"
+                                  className="btn btn--secondary btn--sm"
+                                  onClick={() => setInlineEditMode(true)}
+                                  title="Open enlarged inline Canva-style Slide Designer"
+                                >
+                                  <Pencil size={13} />
+                                  Edit
+                                </button>
                                 <button
                                   type="button"
                                   className="btn btn--secondary btn--sm"
@@ -3225,17 +3462,15 @@ const PHONE_AUDIO_SINK_ID = '__phone_remote__';
                                   <Upload size={13} />
                                   {isImportingDoc ? 'Building...' : 'Word / PDF / TXT'}
                                 </button>
-                                {selectedItem.slides.length > 0 && (
-                                  <button
-                                    type="button"
-                                    className="btn btn--secondary btn--sm"
-                                    onClick={() => handleClearHymnLyrics(selectedItem)}
-                                    title="Clear this hymn and pick another song"
-                                  >
-                                    <Trash2 size={12} />
-                                    Clear
-                                  </button>
-                                )}
+                                <button
+                                  type="button"
+                                  className="btn btn--secondary btn--sm"
+                                  onClick={() => handleClearHymnLyrics(selectedItem)}
+                                  title="Clear this hymn and pick another song"
+                                >
+                                  <Trash2 size={12} />
+                                  Clear
+                                </button>
                               </>
                             )}
                           </div>
@@ -5104,7 +5339,32 @@ const PHONE_AUDIO_SINK_ID = '__phone_remote__';
           onStartFreshTemplate={handleStartFreshTemplate}
           onSaveAsCustomTemplate={handleSaveAsCustomTemplate}
           onClearCustomTemplate={handleClearCustomTemplate}
+          onExportServiceFile={handleExportServiceFile}
+          onImportServiceFile={handleImportServiceFile}
           onClose={() => setShowServicesModal(false)}
+        />
+      )}
+
+      {churchToolsModal.open && (
+        <ChurchToolsModal
+          initialTab={churchToolsModal.tab}
+          countdown={countdown}
+          announcementLoop={announcementLoop}
+          stageAlert={stageAlert}
+          onUpdateCountdown={(next) => {
+            setCountdown(next);
+            if (next.active) {
+              setAnnouncementLoop((prev) => ({ ...prev, active: false }));
+            }
+          }}
+          onUpdateAnnouncementLoop={(next) => {
+            setAnnouncementLoop(next);
+            if (next.active) {
+              setCountdown((prev) => ({ ...prev, active: false, endsAt: null }));
+            }
+          }}
+          onUpdateStageAlert={setStageAlert}
+          onClose={() => setChurchToolsModal((prev) => ({ ...prev, open: false }))}
         />
       )}
 

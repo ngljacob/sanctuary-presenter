@@ -1,9 +1,12 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { THEME_BY_ID } from '../data/themes';
 import {
+  AnnouncementSlide,
+  CountdownState,
   LiveOutputSnapshot,
   OutputRole,
   ResolvedSlide,
+  StageAlertState,
   VideoSeekCommand,
   ViewerAdjustments,
 } from '../types/presentation';
@@ -25,6 +28,113 @@ interface OutputStageProps {
   audioSinkId?: string;
   onVideoProgress?: (currentTime: number, duration: number) => void;
 }
+
+const StageAlertBanner: React.FC<{ alert?: StageAlertState | null }> = ({ alert }) => {
+  if (!alert?.active || !alert.text.trim()) return null;
+  return (
+    <div className="stage-monitor-alert-banner" role="status">
+      <span className="stage-monitor-alert-pill">STAGE ALERT</span>
+      <span className="stage-monitor-alert-text">{alert.text}</span>
+    </div>
+  );
+};
+
+const CountdownOverlayView: React.FC<{
+  countdown: CountdownState;
+  themeId: LiveOutputSnapshot['themeId'];
+  subtleMotion: boolean;
+  churchName: string;
+  logoImageUrl: string | null;
+}> = ({ countdown, themeId, subtleMotion, churchName, logoImageUrl }) => {
+  const theme = THEME_BY_ID[themeId];
+  const [nowMs, setNowMs] = useState(() => Date.now());
+
+  useEffect(() => {
+    const id = window.setInterval(() => setNowMs(Date.now()), 250);
+    return () => window.clearInterval(id);
+  }, []);
+
+  const remainingSec = countdown.endsAt
+    ? Math.max(0, Math.ceil((countdown.endsAt - nowMs) / 1000))
+    : Math.max(0, countdown.durationSeconds);
+  const mins = Math.floor(remainingSec / 60);
+  const secs = remainingSec % 60;
+  const formatted = `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+
+  return (
+    <div
+      className={`stage-canvas stage-canvas--countdown ${subtleMotion ? 'stage-canvas--motion' : ''}`}
+      style={
+        {
+          background: theme.backgroundCss,
+          color: theme.textColor,
+          '--theme-text-shadow': theme.textShadowCss,
+          '--theme-heading-font': theme.headingFontCss,
+          '--theme-body-font': theme.bodyFontCss,
+        } as React.CSSProperties
+      }
+    >
+      <ThemeMotif theme={theme} subtleMotion={subtleMotion} />
+      <div className="stage-countdown-inner">
+        {countdown.showChurchLogo && (
+          logoImageUrl ? (
+            <img src={logoImageUrl} alt={churchName} className="stage-countdown-logo" />
+          ) : (
+            <div className="stage-countdown-church" style={{ color: theme.accentColor }}>
+              {churchName}
+            </div>
+          )
+        )}
+        <div className="stage-countdown-label" style={{ color: theme.mutedTextColor }}>
+          {countdown.label || 'Service Begins In'}
+        </div>
+        <div className="stage-countdown-digits" style={{ color: theme.textColor }}>
+          {formatted}
+        </div>
+      </div>
+    </div>
+  );
+};
+
+const AnnouncementOverlayView: React.FC<{
+  slide: AnnouncementSlide;
+  themeId: LiveOutputSnapshot['themeId'];
+  subtleMotion: boolean;
+  churchName: string;
+}> = ({ slide, themeId, subtleMotion, churchName }) => {
+  const theme = THEME_BY_ID[themeId];
+  return (
+    <div
+      className={`stage-canvas stage-canvas--announcement ${subtleMotion ? 'stage-canvas--motion' : ''}`}
+      style={
+        {
+          background: theme.backgroundCss,
+          color: theme.textColor,
+          '--theme-text-shadow': theme.textShadowCss,
+          '--theme-heading-font': theme.headingFontCss,
+          '--theme-body-font': theme.bodyFontCss,
+        } as React.CSSProperties
+      }
+    >
+      <ThemeMotif theme={theme} subtleMotion={subtleMotion} />
+      {slide.imageUrl ? (
+        <img
+          src={slide.imageUrl}
+          alt={slide.title}
+          className="stage-announcement-img"
+        />
+      ) : (
+        <div className="stage-announcement-card">
+          <div className="stage-announcement-kicker" style={{ color: theme.accentColor }}>
+            {churchName}
+          </div>
+          <h2 className="stage-announcement-title">{slide.title}</h2>
+          {slide.body && <p className="stage-announcement-body">{slide.body}</p>}
+        </div>
+      )}
+    </div>
+  );
+};
 
 const EmptyCrossMark: React.FC<{ color: string }> = ({ color }) => (
   <svg
@@ -764,6 +874,44 @@ export const OutputStage: React.FC<OutputStageProps> = ({
           useLogoOnProgramCards={snapshot.useLogoOnProgramCards}
           viewerAdjust={snapshot.viewerAdjust}
         />
+        {role === 'monitor' && <StageAlertBanner alert={snapshot.stageAlert} />}
+      </div>
+    );
+  }
+
+  // Pre-Service Countdown Timer (displays cleanly over active worship theme + optional church logo)
+  if (snapshot.countdown?.active) {
+    return (
+      <div className="stage-viewport">
+        <CountdownOverlayView
+          countdown={snapshot.countdown}
+          themeId={snapshot.themeId}
+          subtleMotion={snapshot.subtleMotion}
+          churchName={snapshot.churchName}
+          logoImageUrl={snapshot.logoImageUrl}
+        />
+        {role === 'monitor' && <StageAlertBanner alert={snapshot.stageAlert} />}
+      </div>
+    );
+  }
+
+  // Announcements / Photo Slideshow Loop
+  if (
+    snapshot.announcementLoop?.active &&
+    snapshot.announcementLoop.slides.length > 0
+  ) {
+    const idx =
+      snapshot.announcementLoop.currentIndex % snapshot.announcementLoop.slides.length;
+    const annSlide = snapshot.announcementLoop.slides[idx];
+    return (
+      <div className="stage-viewport">
+        <AnnouncementOverlayView
+          slide={annSlide}
+          themeId={snapshot.themeId}
+          subtleMotion={snapshot.subtleMotion}
+          churchName={snapshot.churchName}
+        />
+        {role === 'monitor' && <StageAlertBanner alert={snapshot.stageAlert} />}
       </div>
     );
   }
@@ -809,6 +957,7 @@ export const OutputStage: React.FC<OutputStageProps> = ({
     return (
       <div className="stage-viewport">
         <StageDisplayView resolved={snapshot.tvSlide} nextSlide={snapshot.nextSlide} />
+        <StageAlertBanner alert={snapshot.stageAlert} />
       </div>
     );
   }
@@ -827,6 +976,7 @@ export const OutputStage: React.FC<OutputStageProps> = ({
           seekCommand={snapshot.videoSeek}
           onProgress={onVideoProgress}
         />
+        <StageAlertBanner alert={snapshot.stageAlert} />
       </div>
     );
   }
@@ -847,6 +997,7 @@ export const OutputStage: React.FC<OutputStageProps> = ({
             label={snapshot.monitorSlide.videoFileName ?? snapshot.monitorSlide.itemTitle}
             onProgress={onVideoProgress}
           />
+          <StageAlertBanner alert={snapshot.stageAlert} />
         </div>
       );
     }
@@ -861,6 +1012,7 @@ export const OutputStage: React.FC<OutputStageProps> = ({
           useLogoOnProgramCards={snapshot.useLogoOnProgramCards}
           viewerAdjust={snapshot.viewerAdjust}
         />
+        <StageAlertBanner alert={snapshot.stageAlert} />
       </div>
     );
   }
@@ -878,6 +1030,7 @@ export const OutputStage: React.FC<OutputStageProps> = ({
           seekCommand={snapshot.videoSeek}
           label={snapshot.tvSlide.videoFileName ?? snapshot.tvSlide.itemTitle}
         />
+        <StageAlertBanner alert={snapshot.stageAlert} />
       </div>
     );
   }
@@ -893,6 +1046,7 @@ export const OutputStage: React.FC<OutputStageProps> = ({
         useLogoOnProgramCards={snapshot.useLogoOnProgramCards}
         viewerAdjust={snapshot.viewerAdjust}
       />
+      <StageAlertBanner alert={snapshot.stageAlert} />
     </div>
   );
 };

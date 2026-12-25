@@ -296,6 +296,38 @@ export interface VideoSeekCommand {
   seq: number;
 }
 
+export interface StageAlertState {
+  text: string;
+  active: boolean;
+}
+
+export interface CountdownState {
+  active: boolean;
+  endsAt: number | null;
+  durationSeconds: number;
+  label: string;
+  showChurchLogo: boolean;
+  audioUrl?: string;
+  audioFileName?: string;
+}
+
+export interface AnnouncementSlide {
+  id: string;
+  title: string;
+  body?: string;
+  imageUrl?: string;
+  fileName?: string;
+}
+
+export interface AnnouncementLoopState {
+  active: boolean;
+  intervalSeconds: number;
+  currentIndex: number;
+  slides: AnnouncementSlide[];
+}
+
+export type LowerThirdBgMode = 'green' | 'blue' | 'transparent';
+
 export interface LiveOutputSnapshot {
   mode: ScreenMode;
   emergency: EmergencyState;
@@ -317,6 +349,9 @@ export interface LiveOutputSnapshot {
   videoSeek: VideoSeekCommand | null;
   volume: number;
   isMuted: boolean;
+  stageAlert?: StageAlertState | null;
+  countdown?: CountdownState | null;
+  announcementLoop?: AnnouncementLoopState | null;
 }
 
 export interface DisplayBounds {

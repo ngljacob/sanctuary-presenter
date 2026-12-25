@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { LowerThirdWindowApp } from './components/LowerThirdWindowApp';
 import { OperatorConsole } from './components/OperatorConsole';
 import { OutputWindowApp } from './components/OutputWindowApp';
 
@@ -21,6 +22,10 @@ export const App: React.FC = () => {
 
   if (route === '/output/monitor') {
     return <OutputWindowApp role="monitor" />;
+  }
+
+  if (route.startsWith('/output/lower-third')) {
+    return <LowerThirdWindowApp />;
   }
 
   return <OperatorConsole />;

@@ -28,6 +28,7 @@ protocol.registerSchemesAsPrivileged([
 ]);
 
 let operatorWindow: BrowserWindow | null = null;
+let lowerThirdWindow: BrowserWindow | null = null;
 let displayManager: DisplayManager | null = null;
 let phoneRemoteServer: PhoneRemoteServer | null = null;
 let latestLiveSnapshot: unknown = null;
@@ -64,6 +65,10 @@ function createOperatorWindow(): void {
 
   operatorWindow.on('closed', () => {
     operatorWindow = null;
+    if (lowerThirdWindow && !lowerThirdWindow.isDestroyed()) {
+      lowerThirdWindow.close();
+    }
+    lowerThirdWindow = null;
     displayManager?.dispose();
     void phoneRemoteServer?.stop();
   });
@@ -119,6 +124,9 @@ function registerIpcHandlers(): void {
   ipcMain.on('sanctuary:sync-state', (_event, snapshot: unknown) => {
     latestLiveSnapshot = snapshot;
     displayManager?.broadcastToOutputs('sanctuary:state-update', snapshot);
+    if (lowerThirdWindow && !lowerThirdWindow.isDestroyed()) {
+      lowerThirdWindow.webContents.send('sanctuary:state-update', snapshot);
+    }
   });
 
   ipcMain.handle('sanctuary:get-state', () => {
@@ -685,6 +693,114 @@ Rules:
       );
     }
   );
+
+  ipcMain.handle('sanctuary:pick-audio-file', async () => {
+    const win = operatorWindow ?? BrowserWindow.getFocusedWindow();
+    const options: Electron.OpenDialogOptions = {
+      title: 'Choose Background Music File',
+      properties: ['openFile'],
+      filters: [
+        { name: 'Audio Files', extensions: ['mp3', 'wav', 'm4a', 'ogg', 'aac', 'flac'] },
+        { name: 'All Files', extensions: ['*'] },
+      ],
+    };
+    const result = win
+      ? await dialog.showOpenDialog(win, options)
+      : await dialog.showOpenDialog(options);
+    if (result.canceled || result.filePaths.length === 0) return null;
+    const filePath = result.filePaths[0];
+    return {
+      filePath,
+      fileName: path.basename(filePath),
+      mediaUrl: `sanctuary-media://local/?path=${encodeURIComponent(filePath)}`,
+    };
+  });
+
+  ipcMain.handle('sanctuary:open-lower-third-window', (_event, bgMode = 'green') => {
+    const safeBg = bgMode === 'blue' || bgMode === 'transparent' ? bgMode : 'green';
+    const route = `/output/lower-third?bg=${safeBg}`;
+    if (lowerThirdWindow && !lowerThirdWindow.isDestroyed()) {
+      void lowerThirdWindow.loadURL(getAppUrl(route));
+      lowerThirdWindow.focus();
+      if (latestLiveSnapshot) {
+        setTimeout(() => {
+          lowerThirdWindow?.webContents.send('sanctuary:state-update', latestLiveSnapshot);
+        }, 250);
+      }
+      return true;
+    }
+
+    const iconCandidate = path.join(__dirname, '..', 'build', 'icon.png');
+    lowerThirdWindow = new BrowserWindow({
+      width: 1280,
+      height: 720,
+      title: 'Sanctuary — Livestream Lower-Third',
+      icon: fs.existsSync(iconCandidate) ? iconCandidate : undefined,
+      transparent: safeBg === 'transparent',
+      backgroundColor: safeBg === 'transparent' ? '#00000000' : safeBg === 'blue' ? '#0047BB' : '#00B140',
+      autoHideMenuBar: true,
+      webPreferences: {
+        preload: getPreloadPath(),
+        contextIsolation: true,
+        nodeIntegration: false,
+      },
+    });
+
+    lowerThirdWindow.on('closed', () => {
+      lowerThirdWindow = null;
+    });
+
+    void lowerThirdWindow.loadURL(getAppUrl(route));
+    lowerThirdWindow.webContents.once('did-finish-load', () => {
+      if (latestLiveSnapshot && lowerThirdWindow && !lowerThirdWindow.isDestroyed()) {
+        lowerThirdWindow.webContents.send('sanctuary:state-update', latestLiveSnapshot);
+      }
+    });
+    return true;
+  });
+
+  ipcMain.handle(
+    'sanctuary:export-service-file',
+    async (_event, suggestedName: string, jsonText: string) => {
+      const win = operatorWindow ?? BrowserWindow.getFocusedWindow();
+      const safeName = (suggestedName || 'Sunday-Service')
+        .replace(/[<>:"/\\|?*]+/g, '-')
+        .trim();
+      const options: Electron.SaveDialogOptions = {
+        title: 'Export Sunday Service (.sanctuary)',
+        defaultPath: `${safeName}.sanctuary`,
+        filters: [
+          { name: 'Sanctuary Service File', extensions: ['sanctuary'] },
+          { name: 'JSON File', extensions: ['json'] },
+        ],
+      };
+      const result = win
+        ? await dialog.showSaveDialog(win, options)
+        : await dialog.showSaveDialog(options);
+      if (result.canceled || !result.filePath) return null;
+      fs.writeFileSync(result.filePath, jsonText, 'utf8');
+      return { filePath: result.filePath, fileName: path.basename(result.filePath) };
+    }
+  );
+
+  ipcMain.handle('sanctuary:import-service-file', async () => {
+    const win = operatorWindow ?? BrowserWindow.getFocusedWindow();
+    const options: Electron.OpenDialogOptions = {
+      title: 'Import Sunday Service (.sanctuary)',
+      properties: ['openFile'],
+      filters: [
+        { name: 'Sanctuary Service File', extensions: ['sanctuary', 'json'] },
+        { name: 'All Files', extensions: ['*'] },
+      ],
+    };
+    const result = win
+      ? await dialog.showOpenDialog(win, options)
+      : await dialog.showOpenDialog(options);
+    if (result.canceled || result.filePaths.length === 0) return null;
+    const filePath = result.filePaths[0];
+    const jsonText = fs.readFileSync(filePath, 'utf8');
+    return { filePath, fileName: path.basename(filePath), jsonText };
+  });
 }
 
 app.whenReady().then(() => {

@@ -383,12 +383,87 @@ export const sanctuaryBridge = {
     text: string;
     lines: string[];
     rotationDegrees: number;
-    engine: 'windows-ocr';
+    engine: 'windows-ocr' | 'apple-vision';
   }> {
     if (window.sanctuaryAPI) {
       return window.sanctuaryAPI.scanHymnImageOffline(filePath);
     }
     throw new Error('Offline Song Photo Scanner requires the Sanctuary Electron desktop app.');
+  },
+
+  async pickAudioFile(): Promise<{ filePath: string; fileName: string; mediaUrl: string } | null> {
+    if (window.sanctuaryAPI) {
+      return window.sanctuaryAPI.pickAudioFile();
+    }
+    return new Promise((resolve) => {
+      const input = document.createElement('input');
+      input.type = 'file';
+      input.accept = 'audio/*';
+      input.onchange = () => {
+        const file = input.files?.[0];
+        if (!file) {
+          resolve(null);
+          return;
+        }
+        resolve({
+          filePath: file.name,
+          fileName: file.name,
+          mediaUrl: URL.createObjectURL(file),
+        });
+      };
+      input.click();
+    });
+  },
+
+  async openLowerThirdWindow(bgMode: 'green' | 'blue' | 'transparent' = 'green'): Promise<boolean> {
+    if (window.sanctuaryAPI) {
+      return window.sanctuaryAPI.openLowerThirdWindow(bgMode);
+    }
+    const url = `${window.location.origin}${window.location.pathname}#/output/lower-third?bg=${bgMode}`;
+    window.open(url, 'sanctuary-lower-third', 'width=1280,height=720,menubar=no,toolbar=no');
+    return true;
+  },
+
+  async exportServiceFile(
+    suggestedName: string,
+    jsonText: string
+  ): Promise<{ filePath: string; fileName: string } | null> {
+    if (window.sanctuaryAPI) {
+      return window.sanctuaryAPI.exportServiceFile(suggestedName, jsonText);
+    }
+    const blob = new Blob([jsonText], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${suggestedName || 'Sunday-Service'}.sanctuary`;
+    a.click();
+    URL.revokeObjectURL(url);
+    return { filePath: a.download, fileName: a.download };
+  },
+
+  async importServiceFile(): Promise<{
+    filePath: string;
+    fileName: string;
+    jsonText: string;
+  } | null> {
+    if (window.sanctuaryAPI) {
+      return window.sanctuaryAPI.importServiceFile();
+    }
+    return new Promise((resolve) => {
+      const input = document.createElement('input');
+      input.type = 'file';
+      input.accept = '.sanctuary,.json,application/json';
+      input.onchange = async () => {
+        const file = input.files?.[0];
+        if (!file) {
+          resolve(null);
+          return;
+        }
+        const jsonText = await file.text();
+        resolve({ filePath: file.name, fileName: file.name, jsonText });
+      };
+      input.click();
+    });
   },
 
   syncState(snapshot: LiveOutputSnapshot): void {

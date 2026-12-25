@@ -71,8 +71,22 @@ const sanctuaryAPI = {
     text: string;
     lines: string[];
     rotationDegrees: number;
-    engine: 'windows-ocr';
+    engine: 'windows-ocr' | 'apple-vision';
   }> => ipcRenderer.invoke('sanctuary:scan-hymn-image-offline', filePath),
+  pickAudioFile: (): Promise<{ filePath: string; fileName: string; mediaUrl: string } | null> =>
+    ipcRenderer.invoke('sanctuary:pick-audio-file'),
+  openLowerThirdWindow: (bgMode?: string): Promise<boolean> =>
+    ipcRenderer.invoke('sanctuary:open-lower-third-window', bgMode),
+  exportServiceFile: (
+    suggestedName: string,
+    jsonText: string
+  ): Promise<{ filePath: string; fileName: string } | null> =>
+    ipcRenderer.invoke('sanctuary:export-service-file', suggestedName, jsonText),
+  importServiceFile: (): Promise<{
+    filePath: string;
+    fileName: string;
+    jsonText: string;
+  } | null> => ipcRenderer.invoke('sanctuary:import-service-file'),
   syncState: (snapshot: unknown): void => {
     ipcRenderer.send('sanctuary:sync-state', snapshot);
   },

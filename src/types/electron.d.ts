@@ -60,8 +60,19 @@ export interface SanctuaryElectronAPI {
     text: string;
     lines: string[];
     rotationDegrees: number;
-    engine: 'windows-ocr';
+    engine: 'windows-ocr' | 'apple-vision';
   }>;
+  pickAudioFile: () => Promise<{ filePath: string; fileName: string; mediaUrl: string } | null>;
+  openLowerThirdWindow: (bgMode?: string) => Promise<boolean>;
+  exportServiceFile: (
+    suggestedName: string,
+    jsonText: string
+  ) => Promise<{ filePath: string; fileName: string } | null>;
+  importServiceFile: () => Promise<{
+    filePath: string;
+    fileName: string;
+    jsonText: string;
+  } | null>;
   syncState: (snapshot: LiveOutputSnapshot) => void;
   getState: () => Promise<LiveOutputSnapshot | null>;
   getRemoteStatus: () => Promise<RemoteServerStatus | null>;

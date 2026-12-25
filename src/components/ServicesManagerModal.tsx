@@ -4,11 +4,13 @@ import {
   Calendar,
   Check,
   Copy,
+  Download,
   FolderOpen,
   LayoutTemplate,
   RotateCcw,
   Save,
   Trash2,
+  Upload,
   X,
 } from 'lucide-react';
 import {
@@ -33,6 +35,8 @@ interface ServicesManagerModalProps {
   onStartFreshTemplate: () => void;
   onSaveAsCustomTemplate: () => void;
   onClearCustomTemplate: () => void;
+  onExportServiceFile: () => Promise<string | null>;
+  onImportServiceFile: () => Promise<string | null>;
   onClose: () => void;
 }
 
@@ -50,6 +54,8 @@ export const ServicesManagerModal: React.FC<ServicesManagerModalProps> = ({
   onStartFreshTemplate,
   onSaveAsCustomTemplate,
   onClearCustomTemplate,
+  onExportServiceFile,
+  onImportServiceFile,
   onClose,
 }) => {
   const defaultDate = getNextSundayDateString();
@@ -302,6 +308,45 @@ export const ServicesManagerModal: React.FC<ServicesManagerModalProps> = ({
                 })}
               </div>
             )}
+          </div>
+
+          {/* Shareable .sanctuary Service File (Windows & MacBook) */}
+          <div className="services-template-section">
+            <div className="services-section-title">
+              <Download size={14} />
+              <span>Export &amp; Share Sunday Service File (.sanctuary)</span>
+            </div>
+            <p className="services-template-desc">
+              Prepare hymns, scripture verses, and slides on any Windows laptop or MacBook, export
+              a single <code>.sanctuary</code> file, and load it on the church laptop in 1 click.
+            </p>
+            <div className="services-template-actions">
+              <button
+                type="button"
+                className="btn btn--secondary btn--sm"
+                onClick={async () => {
+                  const fileName = await onExportServiceFile();
+                  if (fileName) flashStatus(`Exported "${fileName}" — ready to share!`);
+                }}
+              >
+                <Download size={13} />
+                Export .sanctuary File
+              </button>
+              <button
+                type="button"
+                className="btn btn--primary btn--sm"
+                onClick={async () => {
+                  const msg = await onImportServiceFile();
+                  if (msg) {
+                    flashStatus(msg);
+                    onClose();
+                  }
+                }}
+              >
+                <Upload size={13} />
+                Import .sanctuary File
+              </button>
+            </div>
           </div>
 
           {/* Church Program Template Controls */}

@@ -7,8 +7,86 @@ export interface OfflineOcrResult {
   text: string;
   lines: string[];
   rotationDegrees: number;
-  engine: 'windows-ocr';
+  engine: 'windows-ocr' | 'apple-vision';
 }
+
+const MAC_VISION_OCR_SWIFT = `
+import Foundation
+import Vision
+import ImageIO
+
+let args = CommandLine.arguments
+guard args.count >= 2 else { exit(1) }
+let url = URL(fileURLWithPath: args[1])
+guard let src = CGImageSourceCreateWithURL(url as CFURL, nil),
+      let cgImage = CGImageSourceCreateImageAtIndex(src, 0, nil) else {
+  fputs("Could not decode image file.\\n", stderr)
+  exit(1)
+}
+
+func scoreLines(_ lines: [String]) -> Int {
+  var score = 0
+  let regex = try! NSRegularExpression(pattern: "[A-Za-z]{3,}")
+  for line in lines {
+    let range = NSRange(line.startIndex..., in: line)
+    for m in regex.matches(in: line, range: range) {
+      score += (m.range.length >= 4) ? 3 : 1
+    }
+  }
+  return score
+}
+
+func recognize(orientation: CGImagePropertyOrientation) -> [String] {
+  var lines: [String] = []
+  let req = VNRecognizeTextRequest { request, _ in
+    guard let obs = request.results as? [VNRecognizedTextObservation] else { return }
+    for item in obs {
+      if let top = item.topCandidates(1).first?.string.trimmingCharacters(in: .whitespacesAndNewlines), !top.isEmpty {
+        lines.append(top)
+      }
+    }
+  }
+  req.recognitionLevel = .accurate
+  req.usesLanguageCorrection = true
+  let handler = VNImageRequestHandler(cgImage: cgImage, orientation: orientation, options: [:])
+  try? handler.perform([req])
+  return lines
+}
+
+let candidates: [(Int, CGImagePropertyOrientation)] = [
+  (0, .up),
+  (90, .right),
+  (270, .left),
+  (180, .down)
+]
+
+var bestScore = -1
+var bestLines: [String] = []
+var bestDeg = 0
+
+for (deg, orient) in candidates {
+  let lines = recognize(orientation: orient)
+  let s = scoreLines(lines)
+  if s > bestScore {
+    bestScore = s
+    bestLines = lines
+    bestDeg = deg
+  }
+  if deg == 0 && s >= 45 {
+    break
+  }
+}
+
+let payload: [String: Any] = [
+  "text": bestLines.joined(separator: "\\n"),
+  "lines": bestLines,
+  "rotationDegrees": bestDeg
+]
+if let data = try? JSONSerialization.data(withJSONObject: payload, options: []),
+   let json = String(data: data, encoding: .utf8) {
+  print(json)
+}
+`;
 
 const WINRT_OCR_SCRIPT = `
 param([string]$ImagePath)
@@ -120,8 +198,72 @@ $output = [PSCustomObject]@{
 $output | ConvertTo-Json -Depth 4 -Compress
 `;
 
+async function runOfflineMacVisionOcr(imagePath: string): Promise<OfflineOcrResult> {
+  const tmpSwift = path.join(os.tmpdir(), `sanctuary-ocr-${process.pid}-${Date.now()}.swift`);
+  fs.writeFileSync(tmpSwift, MAC_VISION_OCR_SWIFT, 'utf8');
+
+  try {
+    const stdout = await new Promise<string>((resolve, reject) => {
+      execFile(
+        '/usr/bin/swift',
+        [tmpSwift, imagePath],
+        { maxBuffer: 8 * 1024 * 1024, timeout: 45_000 },
+        (err, out, errOut) => {
+          if (err) {
+            const detail = (errOut || err.message || '').trim();
+            reject(
+              new Error(
+                `macOS Offline OCR failed: ${detail.slice(0, 220)}. Make sure macOS Command Line Tools are available or use Gemini Vision AI.`
+              )
+            );
+            return;
+          }
+          resolve(out);
+        }
+      );
+    });
+
+    const trimmed = stdout.trim();
+    if (!trimmed) {
+      throw new Error('Offline OCR returned no readable text. Try a sharper, well-lit photo.');
+    }
+
+    const parsed = JSON.parse(trimmed) as {
+      text?: string;
+      lines?: string[];
+      rotationDegrees?: number;
+    };
+    const lines = Array.isArray(parsed.lines)
+      ? parsed.lines.map((l) => String(l ?? '').trim()).filter(Boolean)
+      : [];
+    const text =
+      typeof parsed.text === 'string' && parsed.text.trim()
+        ? parsed.text.trim()
+        : lines.join('\n');
+
+    if (!text) {
+      throw new Error('No readable lyrics were detected in this photo. Try a closer, brighter photo.');
+    }
+
+    return {
+      text,
+      lines,
+      rotationDegrees: typeof parsed.rotationDegrees === 'number' ? parsed.rotationDegrees : 0,
+      engine: 'apple-vision',
+    };
+  } finally {
+    try {
+      fs.unlinkSync(tmpSwift);
+    } catch {
+      // Ignore cleanup errors
+    }
+  }
+}
+
 /**
- * Runs 100% offline optical character recognition using Windows' built-in WinRT OcrEngine.
+ * Runs 100% offline optical character recognition using:
+ * - Windows 10/11: native WinRT Windows.Media.Ocr
+ * - macOS (MacBook): native Apple Vision VNRecognizeTextRequest
  * Automatically tries 0°, 90°, 270°, and 180° rotations so sideways phone photos of hymnals
  * are recognized cleanly without internet or an API key.
  */
@@ -129,8 +271,11 @@ export async function runOfflineWindowsOcr(imagePath: string): Promise<OfflineOc
   if (!fs.existsSync(imagePath)) {
     throw new Error('Selected song image file could not be found.');
   }
+  if (process.platform === 'darwin') {
+    return runOfflineMacVisionOcr(imagePath);
+  }
   if (process.platform !== 'win32') {
-    throw new Error('Built-in Offline OCR is currently supported on Windows 10/11.');
+    throw new Error('Built-in Offline OCR is supported on Windows 10/11 and macOS.');
   }
 
   const tmpScript = path.join(

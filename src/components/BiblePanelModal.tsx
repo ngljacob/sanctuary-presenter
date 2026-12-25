@@ -52,7 +52,7 @@ interface BiblePanelModalProps {
 }
 
 export const BiblePanelModal: React.FC<BiblePanelModalProps> = ({
-  initialQuery = 'John 3:16',
+  initialQuery = '',
   onAddToService,
   onSendLiveNow,
   onClose,
@@ -96,8 +96,15 @@ export const BiblePanelModal: React.FC<BiblePanelModalProps> = ({
 
   const [query, setQuery] = useState(initialQuery);
   const [activeRef, setActiveRef] = useState<ParsedReference | null>(() =>
-    parseBibleReference(initialQuery)
+    initialQuery.trim() ? parseBibleReference(initialQuery) : null
   );
+  const [verseDraft, setVerseDraft] = useState<string>(() => {
+    const p = initialQuery.trim() ? parseBibleReference(initialQuery) : null;
+    if (!p?.startVerse) return '';
+    return p.endVerse && p.endVerse !== p.startVerse
+      ? `${p.startVerse}-${p.endVerse}`
+      : String(p.startVerse);
+  });
   const [wordResults, setWordResults] = useState<BibleVerse[]>([]);
 
   const [esvPassage, setEsvPassage] = useState<PassageResult | null>(null);
@@ -590,13 +597,14 @@ export const BiblePanelModal: React.FC<BiblePanelModalProps> = ({
           </div>
         </div>
 
-        {/* Book / Chapter Quick Browser + Prev/Next Verse */}
+        {/* Book / Chapter / Verse(s) Quick Browser + Prev/Next Verse */}
         <div className="bible-nav-row">
           <div className="bible-book-pickers">
             <select
               className="select-input bible-book-select"
-              value={activeRef?.bookIndex ?? 42}
+              value={activeRef ? String(activeRef.bookIndex) : ''}
               onChange={(e) => {
+                if (e.target.value === '') return;
                 const idx = Number(e.target.value);
                 const nextRef: ParsedReference = {
                   bookIndex: idx,
@@ -605,12 +613,16 @@ export const BiblePanelModal: React.FC<BiblePanelModalProps> = ({
                 };
                 const label = formatReferenceLabel(nextRef, version);
                 setActiveRef(nextRef);
+                setVerseDraft('');
                 setQuery(label);
                 setWordResults([]);
                 pushHistory(label);
               }}
               aria-label="Choose Bible book"
             >
+              <option value="" disabled>
+                Book
+              </option>
               <optgroup
                 label={
                   version === 'hiligaynon'
@@ -645,8 +657,9 @@ export const BiblePanelModal: React.FC<BiblePanelModalProps> = ({
 
             <select
               className="select-input bible-chap-select"
-              value={activeRef?.chapter ?? 1}
+              value={activeRef ? String(activeRef.chapter) : ''}
               onChange={(e) => {
+                if (e.target.value === '') return;
                 const chap = Number(e.target.value);
                 const bookIndex = activeRef?.bookIndex ?? 42;
                 const nextRef: ParsedReference = {
@@ -656,18 +669,77 @@ export const BiblePanelModal: React.FC<BiblePanelModalProps> = ({
                 };
                 const label = formatReferenceLabel(nextRef, version);
                 setActiveRef(nextRef);
+                setVerseDraft('');
                 setQuery(label);
                 setWordResults([]);
                 pushHistory(label);
               }}
               aria-label="Choose chapter"
             >
+              <option value="" disabled>
+                Chapter
+              </option>
               {Array.from({ length: activeBookChapters }, (_, i) => i + 1).map((c) => (
                 <option key={c} value={c}>
                   Ch. {c}
                 </option>
               ))}
             </select>
+
+            <input
+              type="text"
+              className="text-input bible-verse-input"
+              aria-label="Verse or verse range (optional)"
+              placeholder="Verse (e.g. 16 or 15-19)"
+              value={verseDraft}
+              onChange={(e) => {
+                const raw = e.target.value.replace(/[^\d\-–\s]/g, '');
+                setVerseDraft(raw);
+                const bookIndex = activeRef?.bookIndex ?? 42;
+                const chapter = activeRef?.chapter ?? 1;
+                const trimmed = raw.trim();
+                if (!trimmed) {
+                  if (!activeRef) return;
+                  const nextRef: ParsedReference = {
+                    bookIndex,
+                    bookName: getBookDisplayName(bookIndex, version),
+                    chapter,
+                  };
+                  setActiveRef(nextRef);
+                  setQuery(formatReferenceLabel(nextRef, version));
+                  return;
+                }
+                const rangeMatch = trimmed.match(/^(\d+)\s*[-–]\s*(\d+)$/);
+                const singleMatch = trimmed.match(/^(\d+)$/);
+                if (rangeMatch) {
+                  const startV = Math.max(1, parseInt(rangeMatch[1], 10));
+                  const endV = Math.max(startV, parseInt(rangeMatch[2], 10));
+                  const nextRef: ParsedReference = {
+                    bookIndex,
+                    bookName: getBookDisplayName(bookIndex, version),
+                    chapter,
+                    startVerse: startV,
+                    endVerse: endV,
+                  };
+                  setActiveRef(nextRef);
+                  setQuery(formatReferenceLabel(nextRef, version));
+                  setWordResults([]);
+                } else if (singleMatch) {
+                  const v = Math.max(1, parseInt(singleMatch[1], 10));
+                  const nextRef: ParsedReference = {
+                    bookIndex,
+                    bookName: getBookDisplayName(bookIndex, version),
+                    chapter,
+                    startVerse: v,
+                    endVerse: v,
+                  };
+                  setActiveRef(nextRef);
+                  setQuery(formatReferenceLabel(nextRef, version));
+                  setWordResults([]);
+                }
+              }}
+              title="Enter a single verse (e.g. 16) or range (e.g. 15-19), or leave blank for the whole chapter"
+            />
 
             <button
               type="button"

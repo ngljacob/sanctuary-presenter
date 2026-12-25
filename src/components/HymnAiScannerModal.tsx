@@ -243,7 +243,7 @@ export const HymnAiScannerModal: React.FC<HymnAiScannerModalProps> = ({
           {scanMode === 'offline' ? (
             <div className="scanner-key-status">
               <BookOpen size={13} />
-              <span>Built-in Windows OCR + 1,411-Hymn Auto-Match · Zero API key needed</span>
+              <span>Built-in Offline OCR (Windows &amp; Mac) + 1,411-Hymn Auto-Match · Zero API key</span>
             </div>
           ) : (
             <div className="scanner-key-actions">
