@@ -652,6 +652,18 @@ export function getNextSlideRef(
     return { itemId: item.id, slideIndex: current.slideIndex + 1 };
   }
 
+  // Follow the Church Program order when this item is linked to a program part
+  // (e.g. Opening Song -> Silent Meditation -> Opening Prayer -> Hymn 1 -> Hymn 2 -> ... -> Closing Prayer)
+  if (program.length > 0) {
+    const linkedPartIdx = program.findIndex((p) => p.linkedItemId === item.id);
+    if (linkedPartIdx !== -1) {
+      if (linkedPartIdx + 1 < program.length) {
+        return getSlideRefForProgramPart(items, program[linkedPartIdx + 1]);
+      }
+      return null;
+    }
+  }
+
   // Advance to first slide (or holding card) of the next service item
   if (itemIdx + 1 < items.length) {
     return { itemId: items[itemIdx + 1].id, slideIndex: 0 };
@@ -681,6 +693,20 @@ export function getPrevSlideRef(
 
   if (current.slideIndex > 0) {
     return { itemId: current.itemId, slideIndex: current.slideIndex - 1 };
+  }
+
+  // Step backward through Church Program order when this item is linked to a program part
+  if (program.length > 0) {
+    const linkedPartIdx = program.findIndex((p) => p.linkedItemId === current.itemId);
+    if (linkedPartIdx > 0) {
+      const prevPartRef = getSlideRefForProgramPart(items, program[linkedPartIdx - 1]);
+      const prevLinkedItem = items.find((i) => i.id === prevPartRef.itemId);
+      if (prevLinkedItem && prevLinkedItem.slides.length > 0) {
+        return { itemId: prevLinkedItem.id, slideIndex: prevLinkedItem.slides.length - 1 };
+      }
+      return prevPartRef;
+    }
+    if (linkedPartIdx === 0) return null;
   }
 
   if (itemIdx > 0) {
@@ -757,6 +783,16 @@ export function getNextServiceItemRef(
   const itemIdx = items.findIndex((i) => i.id === current.itemId);
   if (itemIdx === -1) {
     return { itemId: items[0].id, slideIndex: 0 };
+  }
+
+  if (program.length > 0) {
+    const linkedPartIdx = program.findIndex((p) => p.linkedItemId === current.itemId);
+    if (linkedPartIdx !== -1) {
+      if (linkedPartIdx + 1 < program.length) {
+        return getSlideRefForProgramPart(items, program[linkedPartIdx + 1]);
+      }
+      return null;
+    }
   }
 
   if (itemIdx + 1 < items.length) {
@@ -1065,34 +1101,9 @@ export function presentationReducer(
         return applyGoLive(state, state.resumeAfterInterrupt.returnRef);
       }
 
-      // For Service Order items:
-      // - Choir items: after the final closing Title slide, clicking NEXT advances directly to the
-      //   next part of the service (e.g. Message).
-      // - Other Service Order items (Hymn, Sermon PPT, Scripture, Video): NEXT steps slide-by-slide,
-      //   and past the final slide returns cleanly to the Church Logo (use Advance -> to jump next).
-      if (baseRef && !parseProgramPartId(baseRef.itemId)) {
-        const currentItem = state.items.find((i) => i.id === baseRef.itemId);
-        if (currentItem) {
-          if (baseRef.slideIndex + 1 < currentItem.slides.length) {
-            return applyGoLive(state, {
-              itemId: currentItem.id,
-              slideIndex: baseRef.slideIndex + 1,
-            });
-          }
-          if (currentItem.type === 'choir' || Boolean(currentItem.choirVideoUrl)) {
-            const nextServiceRef = getNextServiceItemRef(state.items, baseRef, state.program);
-            if (nextServiceRef) {
-              return applyGoLive(state, nextServiceRef);
-            }
-          }
-          return {
-            ...state,
-            emergency: 'logo',
-            isPlaying: false,
-          };
-        }
-      }
-
+      // Advance slide-by-slide within the current item, then seamlessly proceed to the
+      // next part of the Church Program / Service Order (and to Church Logo only after
+      // the very end of the entire service!).
       const next = getNextSlideRef(state.items, baseRef, state.program);
       if (!next) {
         return {

@@ -27,6 +27,7 @@ interface OutputStageProps {
   /** Optional Web Audio output device ID (e.g. laptop headphone jack / USB sound mixer) */
   audioSinkId?: string;
   onVideoProgress?: (currentTime: number, duration: number) => void;
+  onVideoEnded?: () => void;
 }
 
 const StageAlertBanner: React.FC<{ alert?: StageAlertState | null }> = ({ alert }) => {
@@ -174,6 +175,7 @@ const SyncedVideoPlayer: React.FC<{
   seekCommand?: VideoSeekCommand | null;
   label?: string;
   onProgress?: (currentTime: number, duration: number) => void;
+  onEnded?: () => void;
 }> = ({
   src,
   isPlaying,
@@ -184,6 +186,7 @@ const SyncedVideoPlayer: React.FC<{
   seekCommand,
   label,
   onProgress,
+  onEnded,
 }) => {
   const videoRef = useRef<HTMLVideoElement>(null);
   const lastAppliedSeq = useRef<number>(-1);
@@ -269,6 +272,10 @@ const SyncedVideoPlayer: React.FC<{
         onDurationChange={reportProgress}
         onSeeked={reportProgress}
         onTimeUpdate={reportProgress}
+        onEnded={() => {
+          reportProgress();
+          onEnded?.();
+        }}
       />
       {!isPlaying && label && (
         <div className="stage-video-paused-pill">PAUSED · {label}</div>
@@ -796,6 +803,7 @@ export const OutputStage: React.FC<OutputStageProps> = ({
   isPreview = false,
   audioSinkId,
   onVideoProgress,
+  onVideoEnded,
 }) => {
   const theme = THEME_BY_ID[snapshot.themeId];
   // Single-audio-source architecture for church setups where the sound system connects to the laptop:
@@ -932,6 +940,7 @@ export const OutputStage: React.FC<OutputStageProps> = ({
             seekCommand={snapshot.videoSeek}
             label={snapshot.tvSlide.videoFileName ?? snapshot.tvSlide.itemTitle}
             onProgress={onVideoProgress}
+            onEnded={onVideoEnded}
           />
         </div>
       );

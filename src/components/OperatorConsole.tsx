@@ -354,6 +354,7 @@ export const OperatorConsole: React.FC = () => {
     current: 0,
     duration: 0,
   });
+  const [liveVideoEnded, setLiveVideoEnded] = useState(false);
   const [liveJumpInput, setLiveJumpInput] = useState('');
   const [audioOutputs, setAudioOutputs] = useState<Array<{ deviceId: string; label: string }>>([]);
 const PHONE_AUDIO_SINK_ID = '__phone_remote__';
@@ -483,6 +484,7 @@ const PHONE_AUDIO_SINK_ID = '__phone_remote__';
   useEffect(() => {
     if (prevLiveTvKeyRef.current !== liveTvKey) {
       prevLiveTvKeyRef.current = liveTvKey;
+      setLiveVideoEnded(false);
       if (countdown.active) {
         setCountdown((prev) => ({ ...prev, active: false, endsAt: null }));
       }
@@ -1198,13 +1200,17 @@ const PHONE_AUDIO_SINK_ID = '__phone_remote__';
 
       const upperKey = e.key.length === 1 ? e.key.toUpperCase() : e.key;
 
-      if (e.key === 'ArrowRight' || e.key === 'PageDown') {
+      // Next Slide / Next Program Part (supports laptop arrows AND wireless USB presenter clickers!)
+      if (e.key === 'ArrowRight' || e.key === 'PageDown' || e.key === 'ArrowDown') {
         e.preventDefault();
+        setLiveVideoEnded(false);
         dispatch({ type: 'NEXT_SLIDE' });
         return;
       }
-      if (e.key === 'ArrowLeft' || e.key === 'PageUp') {
+      // Previous Slide / Previous Program Part (laptop arrows + wireless clickers)
+      if (e.key === 'ArrowLeft' || e.key === 'PageUp' || e.key === 'ArrowUp') {
         e.preventDefault();
+        setLiveVideoEnded(false);
         dispatch({ type: 'PREV_SLIDE' });
         return;
       }
@@ -1215,7 +1221,17 @@ const PHONE_AUDIO_SINK_ID = '__phone_remote__';
       }
       if (e.key === ' ') {
         e.preventDefault();
-        dispatch({ type: 'TOGGLE_PLAY' });
+        const isAtVideoEnd =
+          liveVideoEnded ||
+          (Boolean(snapshot.tvSlide?.videoUrl) &&
+            liveVideoProgress.duration > 0 &&
+            liveVideoProgress.current >= liveVideoProgress.duration - 0.5);
+        if (isAtVideoEnd) {
+          setLiveVideoEnded(false);
+          dispatch({ type: 'NEXT_SLIDE' });
+        } else {
+          dispatch({ type: 'TOGGLE_PLAY' });
+        }
         return;
       }
 
@@ -1263,6 +1279,10 @@ const PHONE_AUDIO_SINK_ID = '__phone_remote__';
     churchToolsModal.open,
     pptTemplatesModal.open,
     shortcuts,
+    liveVideoEnded,
+    liveVideoProgress.current,
+    liveVideoProgress.duration,
+    snapshot.tvSlide?.videoUrl,
     showViewerAdjust,
     showServicesModal,
     bibleModalState.open,
@@ -4395,9 +4415,13 @@ const PHONE_AUDIO_SINK_ID = '__phone_remote__';
                     ? selectedAudioSinkId
                     : undefined
                 }
-                onVideoProgress={(current, duration) =>
-                  setLiveVideoProgress({ current, duration })
-                }
+                onVideoProgress={(current, duration) => {
+                  setLiveVideoProgress({ current, duration });
+                  if (duration > 0 && current < duration - 0.8 && liveVideoEnded) {
+                    setLiveVideoEnded(false);
+                  }
+                }}
+                onVideoEnded={() => setLiveVideoEnded(true)}
               />
             </div>
             <div

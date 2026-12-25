@@ -65,25 +65,23 @@ describe('presentationReducer (Stage 1 core behavior)', () => {
     });
     expect(state.emergency).toBe('none');
 
-    // Pressing NEXT past the end slide returns cleanly to the Church Logo and stays on Logo
+    // Pressing NEXT past the last slide of Message seamlessly advances to the next Church Program part (Offertory Prayer)
     state = presentationReducer(state, { type: 'NEXT_SLIDE' });
-    expect(state.emergency).toBe('logo');
-    state = presentationReducer(state, { type: 'NEXT_SLIDE' });
-    expect(state.emergency).toBe('logo');
+    expect(state.emergency).toBe('none');
+    expect(state.liveTv?.itemId).toBe('program:prog-offertory-prayer');
 
-    // PREV_SLIDE returns cleanly from Logo back to the last slide of Message
+    // PREV_SLIDE steps back from Offertory Prayer to the last slide of Message
     state = presentationReducer(state, { type: 'PREV_SLIDE' });
     expect(state.emergency).toBe('none');
     expect(state.liveTv).toEqual({
       itemId: messageId,
-      slideIndex: 2,
+      slideIndex: 0,
     });
   });
 
-  it('NEXT_SERVICE_ITEM (Advance) jumps directly to the next service order part without finishing current slides', () => {
+  it('NEXT_SERVICE_ITEM (Advance) jumps directly to the next program part without finishing current slides', () => {
     let state = createInitialPresentationState();
     const messageId = 'svc-message';
-    const praiseId = 'svc-praise-god';
     state = presentationReducer(state, {
       type: 'UPDATE_ITEM',
       itemId: messageId,
@@ -104,9 +102,9 @@ describe('presentationReducer (Stage 1 core behavior)', () => {
     state = presentationReducer(state, { type: 'NEXT_SLIDE' });
     expect(state.liveTv).toEqual({ itemId: messageId, slideIndex: 1 });
 
-    // Clicking Advance (NEXT_SERVICE_ITEM) jumps straight to Praise God slide 0 without finishing Message
+    // Clicking Advance (NEXT_SERVICE_ITEM) jumps straight to the next program part (Offertory Prayer) without finishing Message
     state = presentationReducer(state, { type: 'NEXT_SERVICE_ITEM' });
-    expect(state.liveTv).toEqual({ itemId: praiseId, slideIndex: 0 });
+    expect(state.liveTv).toEqual({ itemId: 'program:prog-offertory-prayer', slideIndex: 0 });
   });
 
   it('routes TV and Monitor independently in Separate mode and syncs in Same mode', () => {
@@ -433,17 +431,17 @@ describe('presentationReducer (Stage 1 core behavior)', () => {
     expect(state.emergency).toBe('none');
   });
 
-  it('goes to Church Logo when pressing Next past the end and stays on Logo no matter how many times Next is clicked', () => {
+  it('goes to Church Logo when pressing Next past the final program part (Closing Prayer) and stays on Logo', () => {
     let state = createInitialPresentationState();
-    const lastItem = state.items[state.items.length - 1];
+    const lastProgramPart = state.program[state.program.length - 1];
     state = presentationReducer(state, {
       type: 'GO_LIVE',
-      itemId: lastItem.id,
-      slideIndex: Math.max(0, lastItem.slides.length - 1),
+      itemId: `program:${lastProgramPart.id}`,
+      slideIndex: 0,
     });
     expect(state.emergency).toBe('none');
 
-    // First NEXT at the end transitions to Logo
+    // First NEXT past Closing Prayer transitions to Logo
     state = presentationReducer(state, { type: 'NEXT_SLIDE' });
     expect(state.emergency).toBe('logo');
     expect(buildLiveSnapshot(state).emergency).toBe('logo');
@@ -456,10 +454,10 @@ describe('presentationReducer (Stage 1 core behavior)', () => {
     state = presentationReducer(state, { type: 'NEXT_SERVICE_ITEM' });
     expect(state.emergency).toBe('logo');
 
-    // Pressing Previous from end-of-service Logo returns cleanly to the last slide
+    // Pressing Previous from end-of-service Logo returns cleanly to Closing Prayer
     state = presentationReducer(state, { type: 'PREV_SLIDE' });
     expect(state.emergency).toBe('none');
-    expect(state.liveTv?.itemId).toBe(lastItem.id);
+    expect(state.liveTv?.itemId).toBe(`program:${lastProgramPart.id}`);
   });
 
   it('Choir Allow Clicker mode advances only TV slides while keeping Choir Monitor video and music playing continuously', () => {
