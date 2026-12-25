@@ -4503,19 +4503,116 @@ const PHONE_AUDIO_SINK_ID = '__phone_remote__';
                   Upload Video
                 </button>
               ) : (
-                <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
                   {category === 'slides' && (
-                    <button
-                      type="button"
-                      className="btn btn--primary btn--xs"
-                      onClick={() => {
-                        setPptTemplatesModal({ open: true, targetItem: null });
-                        setOpenResourceTab(null);
-                      }}
-                    >
-                      <LayoutTemplate size={12} />
-                      PPT Templates
-                    </button>
+                    <>
+                      <button
+                        type="button"
+                        className="btn btn--primary btn--xs"
+                        onClick={() => {
+                          setPptTemplatesModal({ open: true, targetItem: null });
+                          setOpenResourceTab(null);
+                        }}
+                      >
+                        <LayoutTemplate size={12} />
+                        PPT Templates
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn--secondary btn--xs"
+                        disabled={isImportingDoc}
+                        onClick={async () => {
+                          setImportError(null);
+                          setIsImportingDoc(true);
+                          try {
+                            const imported = await sanctuaryBridge.importDocumentFile();
+                            if (!imported) return;
+                            const built = buildSlidesFromLyricsText({
+                              rawText: imported.text,
+                              fallbackTitle: extractCleanSongTitleFromFilename(imported.fileName),
+                              itemType: 'sermon',
+                              includeTitleSlide: true,
+                              repeatChorusAfterEachVerse: false,
+                            });
+                            if (built.slides.length === 0) return;
+                            const extUpper = imported.fileExt.toUpperCase();
+                            const newDocItem: ServiceItem = {
+                              id: `doc-${Date.now()}`,
+                              title: built.title,
+                              subtitle: `Auto-built from ${extUpper} (${built.slides.length} slides)`,
+                              type: 'sermon',
+                              slides: built.slides,
+                            };
+                            setChurchLibrary(recordItemInLibrary(newDocItem));
+                            dispatch({
+                              type: 'ADD_ITEM',
+                              item: newDocItem,
+                              selectImmediately: true,
+                              attachToProgramPartId: selectedProgramCard?.id ?? null,
+                            });
+                            setOpenResourceTab(null);
+                          } catch (err) {
+                            setImportError(
+                              err instanceof Error ? err.message : 'Failed to import Word, PDF, or text file.'
+                            );
+                          } finally {
+                            setIsImportingDoc(false);
+                          }
+                        }}
+                      >
+                        <Upload size={12} />
+                        Import PDF / Word
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn--secondary btn--xs"
+                        disabled={isImportingPpt}
+                        onClick={async () => {
+                          setImportError(null);
+                          setIsImportingPpt(true);
+                          try {
+                            const imported = await sanctuaryBridge.importPptFile();
+                            if (!imported) return;
+                            const newSlides: Slide[] = imported.slides.map((s, idx) => ({
+                              id: `ppt-${Date.now()}-${idx}`,
+                              label: s.label,
+                              heading: s.heading,
+                              lines: s.lines,
+                              stageNotes: s.stageNotes,
+                              imageUrl: s.imageUrl,
+                            }));
+                            const modeDesc =
+                              imported.mode === 'images'
+                                ? `${newSlides.length} PowerPoint slide images`
+                                : `${newSlides.length} slides extracted from .pptx`;
+                            const newPptItem: ServiceItem = {
+                              id: `ppt-item-${Date.now()}`,
+                              title: imported.fileName,
+                              subtitle: `PPT: ${modeDesc}`,
+                              type: 'sermon',
+                              slides: newSlides,
+                            };
+                            setChurchLibrary(recordItemInLibrary(newPptItem));
+                            dispatch({
+                              type: 'ADD_ITEM',
+                              item: newPptItem,
+                              selectImmediately: true,
+                              attachToProgramPartId: selectedProgramCard?.id ?? null,
+                            });
+                            setOpenResourceTab(null);
+                          } catch (err) {
+                            setImportError(
+                              err instanceof Error ? err.message : 'Failed to import PowerPoint file.'
+                            );
+                          } finally {
+                            setIsImportingPpt(false);
+                          }
+                        }}
+                      >
+                        <Presentation size={12} />
+                        Import PPT
+                      </button>
+                    </>
                   )}
                   <button
                     type="button"

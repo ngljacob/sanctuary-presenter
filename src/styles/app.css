@@ -8119,6 +8119,91 @@ html[data-ui-theme='pink'] .import-error-bar {
   border-color: rgba(217, 45, 87, 0.36);
 }
 
+/* Complete Pink Mode high-contrast overrides for modals, switches, and badges */
+html[data-ui-theme='pink'] .motion-switch {
+  background: #fdf0f5;
+  border-color: rgba(157, 63, 102, 0.24);
+  color: #5a273d;
+}
+
+html[data-ui-theme='pink'] .motion-switch--on {
+  background: rgba(194, 77, 120, 0.14);
+  border-color: rgba(194, 77, 120, 0.55);
+  color: #7a1d44;
+}
+
+html[data-ui-theme='pink'] .motion-switch-state,
+html[data-ui-theme='pink'] .motion-switch-label,
+html[data-ui-theme='pink'] .motion-switch-icon {
+  color: inherit;
+}
+
+html[data-ui-theme='pink'] .motion-switch--on .motion-switch-track {
+  background: #c24d78;
+}
+
+html[data-ui-theme='pink'] .motion-switch--on .motion-switch-thumb {
+  background: #ffffff;
+}
+
+html[data-ui-theme='pink'] .hymnal-cat-count,
+html[data-ui-theme='pink'] .hymnal-row-badge,
+html[data-ui-theme='pink'] .bible-side-badge,
+html[data-ui-theme='pink'] .gallery-tag-pill--dark {
+  background: rgba(157, 63, 102, 0.1);
+  color: #5a273d;
+}
+
+html[data-ui-theme='pink'] .hymnal-cat-btn.active .hymnal-cat-count {
+  background: rgba(194, 77, 120, 0.22);
+  color: #7a1d44;
+  font-weight: 700;
+}
+
+html[data-ui-theme='pink'] .hymnal-stanza-label.chorus {
+  color: #772f87;
+}
+
+html[data-ui-theme='pink'] .hymnal-chorus-block {
+  background: rgba(150, 73, 166, 0.08);
+  border-left-color: #9649a6;
+}
+
+html[data-ui-theme='pink'] .bible-api-card-head,
+html[data-ui-theme='pink'] .bible-esv-setup-text strong,
+html[data-ui-theme='pink'] .video-cue-time,
+html[data-ui-theme='pink'] .inline-designer-header strong,
+html[data-ui-theme='pink'] .phone-remote-pin-code {
+  color: #7a1d44;
+}
+
+html[data-ui-theme='pink'] .phone-remote-status-badge--on {
+  background: rgba(22, 163, 74, 0.14);
+  border-color: rgba(22, 163, 74, 0.45);
+  color: #166534;
+}
+
+html[data-ui-theme='pink'] .phone-remote-net-chip.active {
+  background: rgba(194, 77, 120, 0.15);
+  border-color: #c24d78;
+  color: #7a1d44;
+}
+
+html[data-ui-theme='pink'] .bible-history-popover-item:hover,
+html[data-ui-theme='pink'] .hymnal-cat-btn:hover,
+html[data-ui-theme='pink'] .hymnal-row:hover,
+html[data-ui-theme='pink'] .hymnal-az-btn:hover:not(:disabled),
+html[data-ui-theme='pink'] .font-chip:hover,
+html[data-ui-theme='pink'] .search-result-row:hover {
+  background: #fae4ed;
+  color: #4a1c31;
+}
+
+html[data-ui-theme='pink'] .bible-history-clear-btn,
+html[data-ui-theme='pink'] .row-remove-btn:hover {
+  color: #b51f45;
+}
+
 /* Inline Bible Version & Side-by-Side Switcher inside Edit Slides */
 .inline-bible-switcher {
   display: flex;

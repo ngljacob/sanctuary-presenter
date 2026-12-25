@@ -187,8 +187,16 @@ export function recordItemInLibrary(
     hymns = upsertIntoBucket(hymns, item);
   }
 
-  // Record Sermons, Welcome decks, and custom slide presentations
-  if ((item.type === 'sermon' || item.type === 'welcome') && item.slides.length > 0 && !item.videoUrl) {
+  // Record Sermons, Welcome decks, custom slide presentations, AND any imported Word/PDF/TXT/PPT files
+  const isImportedDocOrPpt = Boolean(
+    item.subtitle &&
+      /(auto-built from|ppt:|\((pdf|docx|doc|txt|pptx|ppt)\))/i.test(item.subtitle)
+  );
+  if (
+    (item.type === 'sermon' || item.type === 'welcome' || isImportedDocOrPpt) &&
+    item.slides.length > 0 &&
+    !item.videoUrl
+  ) {
     slides = upsertIntoBucket(slides, item);
   }
 
