@@ -532,6 +532,20 @@ export const sanctuaryBridge = {
     return null;
   },
 
+  async startRemoteTunnel(): Promise<RemoteServerStatus | null> {
+    if (window.sanctuaryAPI) {
+      return window.sanctuaryAPI.startRemoteTunnel();
+    }
+    return null;
+  },
+
+  async stopRemoteTunnel(): Promise<RemoteServerStatus | null> {
+    if (window.sanctuaryAPI) {
+      return window.sanctuaryAPI.stopRemoteTunnel();
+    }
+    return null;
+  },
+
   async allowRemoteFirewall(): Promise<{ ok: boolean; message: string }> {
     if (window.sanctuaryAPI) {
       return window.sanctuaryAPI.allowRemoteFirewall();

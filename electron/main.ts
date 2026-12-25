@@ -157,6 +157,14 @@ function registerIpcHandlers(): void {
     return phoneRemoteServer?.selectAddress(address) ?? null;
   });
 
+  ipcMain.handle('sanctuary:remote-start-tunnel', async () => {
+    return phoneRemoteServer?.startPublicTunnel() ?? null;
+  });
+
+  ipcMain.handle('sanctuary:remote-stop-tunnel', async () => {
+    return phoneRemoteServer?.stopPublicTunnel() ?? null;
+  });
+
   ipcMain.handle('sanctuary:remote-allow-firewall', async () => {
     const status = await phoneRemoteServer?.getStatus();
     const port = status?.port ?? 45678;

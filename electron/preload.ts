@@ -104,6 +104,10 @@ const sanctuaryAPI = {
     ipcRenderer.invoke('sanctuary:remote-regenerate-pin'),
   selectRemoteAddress: (address: string | null): Promise<unknown> =>
     ipcRenderer.invoke('sanctuary:remote-select-address', address),
+  startRemoteTunnel: (): Promise<unknown> =>
+    ipcRenderer.invoke('sanctuary:remote-start-tunnel'),
+  stopRemoteTunnel: (): Promise<unknown> =>
+    ipcRenderer.invoke('sanctuary:remote-stop-tunnel'),
   allowRemoteFirewall: (): Promise<{ ok: boolean; message: string }> =>
     ipcRenderer.invoke('sanctuary:remote-allow-firewall'),
   syncRemoteState: (payload: unknown): void => {

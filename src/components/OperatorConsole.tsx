@@ -5308,6 +5308,14 @@ const PHONE_AUDIO_SINK_ID = '__phone_remote__';
             if (next) setRemoteStatus(next);
           }}
           onAllowFirewall={() => sanctuaryBridge.allowRemoteFirewall()}
+          onStartTunnel={async () => {
+            const next = await sanctuaryBridge.startRemoteTunnel();
+            if (next) setRemoteStatus(next);
+          }}
+          onStopTunnel={async () => {
+            const next = await sanctuaryBridge.stopRemoteTunnel();
+            if (next) setRemoteStatus(next);
+          }}
           onTogglePin={async (requirePin) => {
             const next = await sanctuaryBridge.setRemoteRequirePin(requirePin);
             if (next) setRemoteStatus(next);

@@ -422,6 +422,11 @@ export interface RemoteServerStatus {
   requirePin: boolean;
   connectedClients: number;
   qrDataUrl: string | null;
+  publicUrl?: string | null;
+  publicConnectUrl?: string | null;
+  publicQrDataUrl?: string | null;
+  tunnelStatus?: 'off' | 'starting' | 'active' | 'error';
+  tunnelError?: string | null;
   error?: string | null;
 }
 

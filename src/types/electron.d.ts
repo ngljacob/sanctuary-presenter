@@ -81,6 +81,8 @@ export interface SanctuaryElectronAPI {
   setRemoteRequirePin: (requirePin: boolean) => Promise<RemoteServerStatus | null>;
   regenerateRemotePin: () => Promise<RemoteServerStatus | null>;
   selectRemoteAddress: (address: string | null) => Promise<RemoteServerStatus | null>;
+  startRemoteTunnel: () => Promise<RemoteServerStatus | null>;
+  stopRemoteTunnel: () => Promise<RemoteServerStatus | null>;
   allowRemoteFirewall: () => Promise<{ ok: boolean; message: string }>;
   syncRemoteState: (payload: RemoteStatePayload) => void;
   onRemoteStatusChanged: (callback: (status: RemoteServerStatus) => void) => () => void;

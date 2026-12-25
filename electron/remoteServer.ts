@@ -1,3 +1,4 @@
+import { ChildProcess, spawn } from 'child_process';
 import crypto from 'crypto';
 import fs from 'fs';
 import http, { IncomingMessage, ServerResponse } from 'http';
@@ -130,6 +131,11 @@ export interface RemoteServerStatus {
   requirePin: boolean;
   connectedClients: number;
   qrDataUrl: string | null;
+  publicUrl?: string | null;
+  publicConnectUrl?: string | null;
+  publicQrDataUrl?: string | null;
+  tunnelStatus?: 'off' | 'starting' | 'active' | 'error';
+  tunnelError?: string | null;
   error?: string | null;
 }
 
@@ -163,10 +169,15 @@ function detectAdapterKind(
   address: string
 ): RemoteNetworkOption['kind'] {
   const lower = name.toLowerCase();
-  if (/rndis|usb|apple mobile|tether|iphone|android/i.test(lower) || address.startsWith('192.168.42.') || address.startsWith('172.20.10.')) {
+  if (/rndis|usb|apple mobile|tether|iphone|android/i.test(lower) || address.startsWith('192.168.42.')) {
     return 'usb';
   }
-  if (/local area connection\*|hotspot|hosted|direct/i.test(lower) || address.startsWith('192.168.137.')) {
+  if (
+    /local area connection\*|hotspot|hosted|direct/i.test(lower) ||
+    address.startsWith('192.168.137.') ||
+    address.startsWith('192.168.43.') ||
+    address.startsWith('172.20.10.')
+  ) {
     return 'hotspot';
   }
   if (/wi-?fi|wlan|wireless|airport/i.test(lower)) {
@@ -1273,6 +1284,10 @@ export class PhoneRemoteServer {
   private requirePin = true;
   private preferredAddress: string | null = null;
   private lastError: string | null = null;
+  private tunnelProc: ChildProcess | null = null;
+  private publicUrl: string | null = null;
+  private tunnelStatus: 'off' | 'starting' | 'active' | 'error' = 'off';
+  private tunnelError: string | null = null;
   private readonly onCommand: (cmd: RemoteCommand) => void;
   private readonly onStatusChange: (status: RemoteServerStatus) => void;
   private readonly mobileHtml = buildMobileRemoteHtml();
@@ -1336,6 +1351,24 @@ export class PhoneRemoteServer {
       }
     }
 
+    const publicConnectUrl =
+      this.publicUrl && this.requirePin
+        ? `${this.publicUrl}/?pin=${encodeURIComponent(this.pin)}`
+        : this.publicUrl;
+
+    let publicQrDataUrl: string | null = null;
+    if (publicConnectUrl) {
+      try {
+        publicQrDataUrl = await QRCode.toDataURL(publicConnectUrl, {
+          width: 240,
+          margin: 2,
+          color: { dark: '#0f172a', light: '#ffffff' },
+        });
+      } catch {
+        publicQrDataUrl = null;
+      }
+    }
+
     return {
       running,
       port: this.port,
@@ -1348,8 +1381,143 @@ export class PhoneRemoteServer {
       requirePin: this.requirePin,
       connectedClients: this.sseClients.size,
       qrDataUrl,
+      publicUrl: this.publicUrl,
+      publicConnectUrl,
+      publicQrDataUrl,
+      tunnelStatus: this.tunnelStatus,
+      tunnelError: this.tunnelError,
       error: this.lastError,
     };
+  }
+
+  async startPublicTunnel(): Promise<RemoteServerStatus> {
+    if (!this.server || !this.server.listening) {
+      await this.start();
+    }
+    this.killTunnelProcess();
+    this.publicUrl = null;
+    this.tunnelError = null;
+    this.tunnelStatus = 'starting';
+    this.emitStatus();
+
+    const sshBin =
+      process.platform === 'win32'
+        ? 'C:\\Windows\\System32\\OpenSSH\\ssh.exe'
+        : '/usr/bin/ssh';
+    const nullHosts = process.platform === 'win32' ? 'NUL' : '/dev/null';
+
+    return new Promise<RemoteServerStatus>((resolve) => {
+      let settled = false;
+      const finish = () => {
+        if (settled) return;
+        settled = true;
+        void this.getStatus().then((st) => {
+          this.onStatusChange(st);
+          resolve(st);
+        });
+      };
+
+      const timeoutId = setTimeout(() => {
+        if (this.tunnelStatus === 'starting') {
+          this.tunnelStatus = 'error';
+          this.tunnelError =
+            'Timed out creating Web Link. Make sure your laptop has internet access (mobile data or Wi-Fi).';
+          this.killTunnelProcess();
+          finish();
+        }
+      }, 15_000);
+
+      try {
+        const proc = spawn(
+          sshBin,
+          [
+            '-o',
+            'StrictHostKeyChecking=no',
+            '-o',
+            `UserKnownHostsFile=${nullHosts}`,
+            '-o',
+            'ServerAliveInterval=30',
+            '-o',
+            'BatchMode=yes',
+            '-o',
+            'ConnectTimeout=10',
+            '-R',
+            `80:127.0.0.1:${this.port}`,
+            'nokey@localhost.run',
+          ],
+          { windowsHide: true }
+        );
+        this.tunnelProc = proc;
+
+        const handleOutput = (chunk: Buffer) => {
+          const text = chunk.toString('utf8');
+          const match = text.match(/https:\/\/[a-z0-9.-]+\.lhr\.life/i);
+          if (match && !this.publicUrl) {
+            clearTimeout(timeoutId);
+            this.publicUrl = match[0];
+            this.tunnelStatus = 'active';
+            this.tunnelError = null;
+            finish();
+          }
+        };
+
+        proc.stdout?.on('data', handleOutput);
+        proc.stderr?.on('data', handleOutput);
+
+        proc.on('error', (err) => {
+          clearTimeout(timeoutId);
+          this.tunnelProc = null;
+          this.publicUrl = null;
+          this.tunnelStatus = 'error';
+          this.tunnelError = `Could not start Web Link tunnel: ${err.message}`;
+          finish();
+        });
+
+        proc.on('exit', () => {
+          clearTimeout(timeoutId);
+          if (this.tunnelProc === proc) {
+            this.tunnelProc = null;
+            if (this.tunnelStatus === 'starting') {
+              this.tunnelStatus = 'error';
+              this.tunnelError =
+                'Web Link could not connect. Check that your laptop has internet access.';
+              finish();
+            } else if (this.tunnelStatus === 'active') {
+              this.publicUrl = null;
+              this.tunnelStatus = 'off';
+              this.emitStatus();
+            }
+          }
+        });
+      } catch (err) {
+        clearTimeout(timeoutId);
+        this.tunnelStatus = 'error';
+        this.tunnelError =
+          err instanceof Error ? err.message : 'Failed to launch Web Link tunnel.';
+        finish();
+      }
+    });
+  }
+
+  private killTunnelProcess(): void {
+    if (this.tunnelProc) {
+      try {
+        this.tunnelProc.kill();
+      } catch {
+        // Ignore
+      }
+      this.tunnelProc = null;
+    }
+  }
+
+  async stopPublicTunnel(): Promise<RemoteServerStatus> {
+    this.killTunnelProcess();
+    this.publicUrl = null;
+    this.tunnelStatus = 'off';
+    this.tunnelError = null;
+    const status = await this.getStatus();
+    this.onStatusChange(status);
+    return status;
   }
 
   async selectAddress(address: string | null): Promise<RemoteServerStatus> {
@@ -1442,6 +1610,11 @@ export class PhoneRemoteServer {
   }
 
   async stop(): Promise<RemoteServerStatus> {
+    this.killTunnelProcess();
+    this.publicUrl = null;
+    this.tunnelStatus = 'off';
+    this.tunnelError = null;
+
     for (const res of Array.from(this.sseClients)) {
       try {
         res.end();
@@ -1471,6 +1644,24 @@ export class PhoneRemoteServer {
         'Cache-Control': 'no-store',
       });
       res.end(this.mobileHtml);
+      return;
+    }
+
+    if (req.method === 'GET' && url.pathname === '/manifest.json') {
+      res.writeHead(200, {
+        'Content-Type': 'application/manifest+json; charset=utf-8',
+        'Cache-Control': 'no-store',
+      });
+      res.end(
+        JSON.stringify({
+          name: 'Sanctuary Phone Remote',
+          short_name: 'Sanctuary',
+          start_url: '/',
+          display: 'standalone',
+          background_color: '#0f1115',
+          theme_color: '#0f1115',
+        })
+      );
       return;
     }
 

@@ -3,6 +3,7 @@ import {
   Cable,
   Check,
   Copy,
+  Globe,
   KeyRound,
   Power,
   Radio,
@@ -22,6 +23,8 @@ interface PhoneRemoteModalProps {
   onRefresh: () => void;
   onSelectAddress: (address: string) => void;
   onAllowFirewall: () => Promise<{ ok: boolean; message: string }>;
+  onStartTunnel: () => Promise<void>;
+  onStopTunnel: () => Promise<void>;
   onTogglePin: (requirePin: boolean) => void;
   onRegeneratePin: () => void;
   onClose: () => void;
@@ -50,19 +53,28 @@ export const PhoneRemoteModal: React.FC<PhoneRemoteModalProps> = ({
   onRefresh,
   onSelectAddress,
   onAllowFirewall,
+  onStartTunnel,
+  onStopTunnel,
   onTogglePin,
   onRegeneratePin,
   onClose,
 }) => {
   const [copiedUrl, setCopiedUrl] = useState(false);
   const [fwBusy, setFwBusy] = useState(false);
+  const [tunnelBusy, setTunnelBusy] = useState(false);
+  const [preferWebLink, setPreferWebLink] = useState(true);
   const [fwFeedback, setFwFeedback] = useState<{ ok: boolean; message: string } | null>(null);
 
   const isRunning = Boolean(status?.running);
-  const displayUrl = status?.primaryUrl ?? null;
+  const hasPublicLink = Boolean(status?.publicUrl && status?.tunnelStatus === 'active');
+  const showingPublic = hasPublicLink && preferWebLink;
+  const displayUrl = showingPublic ? status?.publicUrl ?? null : status?.primaryUrl ?? null;
+  const activeQr = showingPublic ? status?.publicQrDataUrl ?? null : status?.qrDataUrl ?? null;
 
   const handleCopyUrl = async () => {
-    const target = status?.connectUrl || status?.primaryUrl;
+    const target = showingPublic
+      ? status?.publicConnectUrl || status?.publicUrl
+      : status?.connectUrl || status?.primaryUrl;
     if (!target) return;
     try {
       await navigator.clipboard.writeText(target);
@@ -70,6 +82,20 @@ export const PhoneRemoteModal: React.FC<PhoneRemoteModalProps> = ({
       window.setTimeout(() => setCopiedUrl(false), 1800);
     } catch {
       // Ignore clipboard permission errors
+    }
+  };
+
+  const handleToggleTunnel = async () => {
+    setTunnelBusy(true);
+    try {
+      if (hasPublicLink) {
+        await onStopTunnel();
+      } else {
+        setPreferWebLink(true);
+        await onStartTunnel();
+      }
+    } finally {
+      setTunnelBusy(false);
     }
   };
 
@@ -169,25 +195,68 @@ export const PhoneRemoteModal: React.FC<PhoneRemoteModalProps> = ({
 
           {isRunning && status && (
             <>
-              {/* Windows Firewall 1-Click Unblock Bar */}
+              {/* 1-Click Public HTTPS Web Link — Works on ANY Hotspot or Mobile Data (Zero Firewall!) */}
               <div className="phone-remote-firewall-bar">
                 <div className="phone-remote-firewall-info">
-                  <ShieldCheck size={15} />
+                  <Globe size={15} />
                   <span>
-                    <strong>Phone says &ldquo;This site can&rsquo;t be reached&rdquo;?</strong>{' '}
-                    Windows Firewall often blocks port {status.port} on Public Wi-Fi or Hotspot.
+                    {hasPublicLink ? (
+                      <>
+                        <strong>Web Link Active (Hotspot &amp; Mobile Data Ready):</strong> Open{' '}
+                        <code>{status.publicUrl}</code> on any phone &amp; enter PIN{' '}
+                        <strong>{status.pin}</strong>.
+                      </>
+                    ) : (
+                      <>
+                        <strong>Hotspot not connecting?</strong> Create a secure{' '}
+                        <strong>Web Link (HTTPS)</strong> — works on any phone hotspot, 4G/5G
+                        mobile data, or Wi-Fi with zero firewall setup.
+                      </>
+                    )}
                   </span>
                 </div>
                 <button
                   type="button"
-                  className="btn btn--primary btn--xs"
-                  disabled={fwBusy}
-                  onClick={() => void handleAllowFirewall()}
+                  className={`btn btn--xs ${hasPublicLink ? 'btn--secondary' : 'btn--primary'}`}
+                  disabled={tunnelBusy || status.tunnelStatus === 'starting'}
+                  onClick={() => void handleToggleTunnel()}
                 >
-                  <ShieldCheck size={12} />
-                  {fwBusy ? 'Allowing...' : 'Allow in Windows Firewall'}
+                  <Globe size={12} />
+                  {tunnelBusy || status.tunnelStatus === 'starting'
+                    ? 'Creating Link...'
+                    : hasPublicLink
+                      ? 'Turn Off Web Link'
+                      : 'Create Web Link'}
                 </button>
               </div>
+
+              {status.tunnelError && (
+                <div className="phone-remote-fw-msg phone-remote-fw-msg--warn">
+                  {status.tunnelError}
+                </div>
+              )}
+
+              {/* Windows Firewall 1-Click Unblock Bar (for local offline IP connections) */}
+              {!hasPublicLink && (
+                <div className="phone-remote-firewall-bar">
+                  <div className="phone-remote-firewall-info">
+                    <ShieldCheck size={15} />
+                    <span>
+                      <strong>Using offline local IP without internet?</strong> Allow port{' '}
+                      {status.port} in Windows Firewall so your phone can reach this laptop locally.
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    className="btn btn--secondary btn--xs"
+                    disabled={fwBusy}
+                    onClick={() => void handleAllowFirewall()}
+                  >
+                    <ShieldCheck size={12} />
+                    {fwBusy ? 'Allowing...' : 'Allow in Windows Firewall'}
+                  </button>
+                </div>
+              )}
 
               {fwFeedback && (
                 <div
@@ -202,9 +271,27 @@ export const PhoneRemoteModal: React.FC<PhoneRemoteModalProps> = ({
               <div className="phone-remote-grid">
                 {/* Left: Scannable QR Code */}
                 <div className="phone-remote-qr-box">
-                  {status.qrDataUrl ? (
+                  {hasPublicLink && (
+                    <div className="bible-version-segmented" style={{ marginBottom: 6 }}>
+                      <button
+                        type="button"
+                        className={`bible-seg-btn ${preferWebLink ? 'active' : ''}`}
+                        onClick={() => setPreferWebLink(true)}
+                      >
+                        Web Link
+                      </button>
+                      <button
+                        type="button"
+                        className={`bible-seg-btn ${!preferWebLink ? 'active' : ''}`}
+                        onClick={() => setPreferWebLink(false)}
+                      >
+                        Local Offline
+                      </button>
+                    </div>
+                  )}
+                  {activeQr ? (
                     <img
-                      src={status.qrDataUrl}
+                      src={activeQr}
                       alt="QR code to open Sanctuary Phone Remote"
                       className="phone-remote-qr-img"
                     />
@@ -212,7 +299,9 @@ export const PhoneRemoteModal: React.FC<PhoneRemoteModalProps> = ({
                     <div className="phone-remote-qr-placeholder">Generating QR...</div>
                   )}
                   <span className="phone-remote-qr-caption">
-                    Point your phone camera here &amp; tap the link
+                    {showingPublic
+                      ? 'Works on any Hotspot, 4G/5G, or Wi-Fi · Add to Home Screen for app mode'
+                      : 'Point your phone camera here & tap the link'}
                   </span>
                 </div>
 
