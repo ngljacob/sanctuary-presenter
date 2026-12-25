@@ -33,6 +33,7 @@ export const DEFAULT_SHORTCUTS: ShortcutPreferences = {
   clearText: 'C',
   announcements: 'A',
   countdown: 'T',
+  openAlert: 'M',
   clearAlert: 'X',
 };
 
@@ -68,6 +69,7 @@ const SHORTCUT_FIELDS: Array<{
   { key: 'clearText', label: 'Clear Text', desc: 'Hide lyrics while keeping theme background' },
   { key: 'announcements', label: 'Announcements Loop', desc: 'Start or stop the announcements slideshow' },
   { key: 'countdown', label: 'Pre-Service Countdown', desc: 'Start or stop the countdown timer' },
+  { key: 'openAlert', label: 'Open Stage Alert', desc: 'Open private Monitor stage alert composer' },
   { key: 'clearAlert', label: 'Clear Stage Alert', desc: 'Dismiss private Monitor stage alert immediately' },
 ];
 
@@ -533,6 +535,7 @@ export const ChurchToolsModal: React.FC<ChurchToolsModalProps> = ({
                   <input
                     type="text"
                     className="text-input"
+                    autoFocus={tab === 'alert'}
                     value={alertDraft}
                     onChange={(e) => setAlertDraft(e.target.value)}
                     onKeyDown={(e) => {

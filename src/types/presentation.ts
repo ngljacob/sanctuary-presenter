@@ -312,6 +312,7 @@ export interface ShortcutPreferences {
   clearText: string;
   announcements: string;
   countdown: string;
+  openAlert: string;
   clearAlert: string;
 }
 

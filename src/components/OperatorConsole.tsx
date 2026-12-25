@@ -1264,6 +1264,9 @@ const PHONE_AUDIO_SINK_ID = '__phone_remote__';
           setAnnouncementLoop((a) => ({ ...a, active: false }));
           return { ...prev, active: true, endsAt: Date.now() + secs * 1000 };
         });
+      } else if (shortcuts.openAlert && upperKey === shortcuts.openAlert.toUpperCase()) {
+        e.preventDefault();
+        setChurchToolsModal({ open: true, tab: 'alert' });
       } else if (shortcuts.clearAlert && upperKey === shortcuts.clearAlert.toUpperCase()) {
         e.preventDefault();
         setStageAlert(null);
