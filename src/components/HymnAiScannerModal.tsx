@@ -203,8 +203,8 @@ export const HymnAiScannerModal: React.FC<HymnAiScannerModalProps> = ({
               Song Photo Scanner → {targetItemTitle}
             </h2>
             <p className="modal-subtitle">
-              Upload a photo of a hymnal page or lyric sheet — automatically creates clean
-              Title, Verse, Chorus, Verse, Chorus slides (100% offline or with Gemini Vision AI).
+              Scan a hymnal page or lyric sheet to generate presentation-ready worship slides —
+              offline or with AI.
             </p>
           </div>
           <button type="button" className="icon-btn" onClick={onClose} aria-label="Close scanner">
