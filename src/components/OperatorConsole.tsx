@@ -385,14 +385,18 @@ const PHONE_AUDIO_SINK_ID = '__phone_remote__';
 
   const searchInputRef = useRef<HTMLInputElement>(null);
 
+  const videoSyncSec = Math.floor(liveVideoProgress.current || 0);
   const snapshot = useMemo(
     () => ({
       ...buildLiveSnapshot(state),
+      videoSyncTime: videoSyncSec > 0 ? liveVideoProgress.current : undefined,
       countdown,
       announcementLoop,
       stageAlert,
     }),
-    [state, countdown, announcementLoop, stageAlert]
+    // Only re-emit videoSyncTime once per second (via videoSyncSec) to keep Monitor & external windows tightly synced without excessive renders
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [state, videoSyncSec, countdown, announcementLoop, stageAlert]
   );
 
   // Persist announcement slides so they stay ready every Sunday
@@ -3504,6 +3508,23 @@ const PHONE_AUDIO_SINK_ID = '__phone_remote__';
                                 }
                               >
                                 Clear Video
+                              </button>
+                            )}
+                            {(selectedItem.type === 'media' || Boolean(selectedItem.videoUrl)) && (
+                              <button
+                                type="button"
+                                className="btn btn--live-send btn--sm"
+                                style={{ marginLeft: 'auto' }}
+                                onClick={() =>
+                                  dispatch({
+                                    type: 'GO_LIVE',
+                                    itemId: selectedItem.id,
+                                    slideIndex: 0,
+                                  })
+                                }
+                                title="Send this video or opening card live to TV & Monitor now"
+                              >
+                                Live
                               </button>
                             )}
                             {selectedItem.type === 'hymn' && selectedItem.slides.length > 0 && (

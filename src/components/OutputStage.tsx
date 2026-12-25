@@ -173,6 +173,7 @@ const SyncedVideoPlayer: React.FC<{
   audioSinkId?: string;
   startTime?: number;
   seekCommand?: VideoSeekCommand | null;
+  syncTime?: number;
   label?: string;
   onProgress?: (currentTime: number, duration: number) => void;
   onEnded?: () => void;
@@ -184,6 +185,7 @@ const SyncedVideoPlayer: React.FC<{
   audioSinkId,
   startTime = 0,
   seekCommand,
+  syncTime,
   label,
   onProgress,
   onEnded,
@@ -226,6 +228,22 @@ const SyncedVideoPlayer: React.FC<{
       el.addEventListener('loadedmetadata', applySeek, { once: true });
     }
   }, [seekCommand, src]);
+
+  useEffect(() => {
+    const el = videoRef.current;
+    if (!el || typeof syncTime !== 'number' || !Number.isFinite(syncTime) || syncTime < 0) return;
+    if (el.readyState < 1) return;
+    const drift = Math.abs((el.currentTime || 0) - syncTime);
+    const threshold = isPlaying ? 0.55 : 0.25;
+    if (drift > threshold) {
+      const maxTime = Number.isFinite(el.duration) && el.duration > 0 ? el.duration : syncTime;
+      try {
+        el.currentTime = Math.max(0, Math.min(syncTime, maxTime));
+      } catch {
+        // Ignore seek errors
+      }
+    }
+  }, [syncTime, isPlaying, src]);
 
   useEffect(() => {
     const el = videoRef.current;
@@ -938,6 +956,7 @@ export const OutputStage: React.FC<OutputStageProps> = ({
             audioSinkId={audioSinkId}
             startTime={snapshot.tvSlide.videoStartTime}
             seekCommand={snapshot.videoSeek}
+            syncTime={isExternalOutput ? snapshot.videoSyncTime : undefined}
             label={snapshot.tvSlide.videoFileName ?? snapshot.tvSlide.itemTitle}
             onProgress={onVideoProgress}
             onEnded={onVideoEnded}
@@ -1037,6 +1056,7 @@ export const OutputStage: React.FC<OutputStageProps> = ({
           muted
           startTime={snapshot.tvSlide.videoStartTime}
           seekCommand={snapshot.videoSeek}
+          syncTime={snapshot.videoSyncTime}
           label={snapshot.tvSlide.videoFileName ?? snapshot.tvSlide.itemTitle}
         />
         <StageAlertBanner alert={snapshot.stageAlert} />

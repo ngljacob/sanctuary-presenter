@@ -362,6 +362,8 @@ export interface LiveOutputSnapshot {
   } | null;
   isPlaying: boolean;
   videoSeek: VideoSeekCommand | null;
+  /** Periodic master playback timestamp (seconds) from TV to keep Monitor & external windows frame-synced */
+  videoSyncTime?: number;
   volume: number;
   isMuted: boolean;
   stageAlert?: StageAlertState | null;
