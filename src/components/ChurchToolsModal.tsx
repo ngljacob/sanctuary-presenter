@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import {
   Bell,
+  BookOpen,
   Clock,
   Image as ImageIcon,
   Keyboard,
@@ -14,6 +15,7 @@ import {
   Tv,
   X,
 } from 'lucide-react';
+import { buildChurchCovenantServiceItem } from '../data/churchCovenant';
 import { sanctuaryBridge } from '../lib/bridge';
 import {
   AnnouncementLoopState,
@@ -24,7 +26,13 @@ import {
   StageAlertState,
 } from '../types/presentation';
 
-export type ChurchToolTab = 'countdown' | 'announcements' | 'alert' | 'livestream' | 'shortcuts';
+export type ChurchToolTab =
+  | 'countdown'
+  | 'announcements'
+  | 'covenant'
+  | 'alert'
+  | 'livestream'
+  | 'shortcuts';
 
 export const DEFAULT_SHORTCUTS: ShortcutPreferences = {
   enabled: true,
@@ -33,12 +41,14 @@ export const DEFAULT_SHORTCUTS: ShortcutPreferences = {
   clearText: 'C',
   announcements: 'A',
   countdown: 'T',
+  covenant: 'V',
   openAlert: 'M',
   clearAlert: 'X',
 };
 
 interface ChurchToolsModalProps {
   initialTab?: ChurchToolTab;
+  churchName: string;
   countdown: CountdownState;
   announcementLoop: AnnouncementLoopState;
   stageAlert: StageAlertState | null;
@@ -47,6 +57,7 @@ interface ChurchToolsModalProps {
   onUpdateAnnouncementLoop: (next: AnnouncementLoopState) => void;
   onUpdateStageAlert: (next: StageAlertState | null) => void;
   onUpdateShortcuts: (next: ShortcutPreferences) => void;
+  onLaunchCovenant: (goLiveImmediately: boolean) => void;
   onClose: () => void;
 }
 
@@ -69,12 +80,14 @@ const SHORTCUT_FIELDS: Array<{
   { key: 'clearText', label: 'Clear Text', desc: 'Hide lyrics while keeping theme background' },
   { key: 'announcements', label: 'Announcements Loop', desc: 'Start or stop the announcements slideshow' },
   { key: 'countdown', label: 'Pre-Service Countdown', desc: 'Start or stop the countdown timer' },
+  { key: 'covenant', label: 'Church Covenant', desc: 'Open and go live with the Church Covenant reading' },
   { key: 'openAlert', label: 'Open Stage Alert', desc: 'Open private Monitor stage alert composer' },
   { key: 'clearAlert', label: 'Clear Stage Alert', desc: 'Dismiss private Monitor stage alert immediately' },
 ];
 
 export const ChurchToolsModal: React.FC<ChurchToolsModalProps> = ({
   initialTab = 'countdown',
+  churchName,
   countdown,
   announcementLoop,
   stageAlert,
@@ -83,6 +96,7 @@ export const ChurchToolsModal: React.FC<ChurchToolsModalProps> = ({
   onUpdateAnnouncementLoop,
   onUpdateStageAlert,
   onUpdateShortcuts,
+  onLaunchCovenant,
   onClose,
 }) => {
   const [tab, setTab] = useState<ChurchToolTab>(initialTab);
@@ -207,6 +221,16 @@ export const ChurchToolsModal: React.FC<ChurchToolsModalProps> = ({
             <Tv size={14} />
             <span>Announcements ({announcementLoop.slides.length})</span>
             {announcementLoop.active && <span className="tools-live-dot" />}
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={tab === 'covenant'}
+            className={`tools-tab ${tab === 'covenant' ? 'active' : ''}`}
+            onClick={() => setTab('covenant')}
+          >
+            <BookOpen size={14} />
+            <span>Covenant</span>
           </button>
           <button
             type="button"
@@ -498,6 +522,66 @@ export const ChurchToolsModal: React.FC<ChurchToolsModalProps> = ({
               )}
             </div>
           )}
+
+          {tab === 'covenant' && (() => {
+            const covenantDeck = buildChurchCovenantServiceItem(churchName);
+            return (
+              <div className="tools-section">
+                <p className="services-template-desc">
+                  Ready whenever you need it (e.g., Communion Sunday) without cluttering your weekly
+                  Service Order. Press{' '}
+                  <strong>{shortcuts.enabled && shortcuts.covenant ? shortcuts.covenant : 'V'}</strong>{' '}
+                  anytime (customizable in <strong>Shortcuts</strong>) or click below to present
+                  slide-by-slide with your arrows or clicker.
+                </p>
+
+                <div className="tools-quick-row">
+                  <button
+                    type="button"
+                    className="btn btn--live-send btn--sm"
+                    onClick={() => {
+                      onLaunchCovenant(true);
+                      onClose();
+                    }}
+                  >
+                    <Radio size={13} />
+                    Live Now
+                    {shortcuts.enabled && shortcuts.covenant && (
+                      <kbd style={{ marginLeft: 5 }}>{shortcuts.covenant}</kbd>
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn--secondary btn--sm"
+                    onClick={() => {
+                      onLaunchCovenant(false);
+                      onClose();
+                    }}
+                  >
+                    <Plus size={13} />
+                    Add to Service Order
+                  </button>
+                </div>
+
+                <div className="bible-slides-list">
+                  {covenantDeck.slides.map((sl) => (
+                    <div key={sl.id} className="bible-slide-preview-card">
+                      <div className="bible-slide-preview-head">
+                        <span className="slide-card-label">{sl.label}</span>
+                        {sl.isTitleSlide && <span className="meta-pill">Title Cover</span>}
+                      </div>
+                      <div className="bible-slide-preview-lines">
+                        {sl.heading && sl.isTitleSlide && <strong>{sl.heading}</strong>}
+                        {sl.lines.map((line, i) => (
+                          <p key={i}>{line}</p>
+                        ))}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            );
+          })()}
 
           {tab === 'alert' && (
             <div className="tools-section">

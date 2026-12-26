@@ -43,6 +43,10 @@ import {
 } from 'lucide-react';
 import { THEME_BY_ID } from '../data/themes';
 import {
+  buildChurchCovenantServiceItem,
+  CHURCH_COVENANT_ITEM_ID,
+} from '../data/churchCovenant';
+import {
   BIBLE_BOOKS_META,
   BibleVersionId,
   buildBibleServiceItem,
@@ -1268,6 +1272,9 @@ const PHONE_AUDIO_SINK_ID = '__phone_remote__';
           setAnnouncementLoop((a) => ({ ...a, active: false }));
           return { ...prev, active: true, endsAt: Date.now() + secs * 1000 };
         });
+      } else if (shortcuts.covenant && upperKey === shortcuts.covenant.toUpperCase()) {
+        e.preventDefault();
+        handleLaunchCovenant(true);
       } else if (shortcuts.openAlert && upperKey === shortcuts.openAlert.toUpperCase()) {
         e.preventDefault();
         setChurchToolsModal({ open: true, tab: 'alert' });
@@ -1462,6 +1469,25 @@ const PHONE_AUDIO_SINK_ID = '__phone_remote__';
   const handleClearCustomTemplate = () => {
     clearCustomTemplate();
     setCustomTemplate(null);
+  };
+
+  const handleLaunchCovenant = (goLiveImmediately: boolean) => {
+    const existing = state.items.find((i) => i.id === CHURCH_COVENANT_ITEM_ID);
+    if (existing) {
+      if (goLiveImmediately) {
+        dispatch({ type: 'GO_LIVE', itemId: existing.id, slideIndex: 0 });
+      } else {
+        dispatch({ type: 'PREVIEW_SLIDE', itemId: existing.id, slideIndex: 0 });
+      }
+      return;
+    }
+    const covenantItem = buildChurchCovenantServiceItem(state.churchName);
+    dispatch({
+      type: 'ADD_ITEM',
+      item: covenantItem,
+      selectImmediately: true,
+      goLiveImmediately,
+    });
   };
 
   const handleExportServiceFile = async (): Promise<string | null> => {
@@ -5482,6 +5508,7 @@ const PHONE_AUDIO_SINK_ID = '__phone_remote__';
       {churchToolsModal.open && (
         <ChurchToolsModal
           initialTab={churchToolsModal.tab}
+          churchName={state.churchName}
           countdown={countdown}
           announcementLoop={announcementLoop}
           stageAlert={stageAlert}
@@ -5500,6 +5527,7 @@ const PHONE_AUDIO_SINK_ID = '__phone_remote__';
           }}
           onUpdateStageAlert={setStageAlert}
           onUpdateShortcuts={setShortcuts}
+          onLaunchCovenant={handleLaunchCovenant}
           onClose={() => setChurchToolsModal((prev) => ({ ...prev, open: false }))}
         />
       )}
