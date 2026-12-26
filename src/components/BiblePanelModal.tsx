@@ -690,7 +690,7 @@ export const BiblePanelModal: React.FC<BiblePanelModalProps> = ({
               type="text"
               className="text-input bible-verse-input"
               aria-label="Verse or verse range (optional)"
-              placeholder="Verse (e.g. 16 or 15-19)"
+              placeholder="Verse"
               value={verseDraft}
               onChange={(e) => {
                 const raw = e.target.value.replace(/[^\d\-–\s]/g, '');

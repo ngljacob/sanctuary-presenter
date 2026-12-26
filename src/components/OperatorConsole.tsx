@@ -341,7 +341,7 @@ export const OperatorConsole: React.FC = () => {
   const [bibleModalState, setBibleModalState] = useState<{
     open: boolean;
     initialQuery: string;
-  }>({ open: false, initialQuery: 'John 3:16' });
+  }>({ open: false, initialQuery: '' });
   const [hymnalModalState, setHymnalModalState] = useState<{
     open: boolean;
     targetSlot: { id: string; label: string } | null;
@@ -1274,7 +1274,7 @@ const PHONE_AUDIO_SINK_ID = '__phone_remote__';
         });
       } else if (shortcuts.covenant && upperKey === shortcuts.covenant.toUpperCase()) {
         e.preventDefault();
-        handleLaunchCovenant(true);
+        handleLaunchCovenant('live');
       } else if (shortcuts.openAlert && upperKey === shortcuts.openAlert.toUpperCase()) {
         e.preventDefault();
         setChurchToolsModal({ open: true, tab: 'alert' });
@@ -1471,13 +1471,14 @@ const PHONE_AUDIO_SINK_ID = '__phone_remote__';
     setCustomTemplate(null);
   };
 
-  const handleLaunchCovenant = (goLiveImmediately: boolean) => {
+  const handleLaunchCovenant = (action: 'live' | 'add' | 'edit') => {
     const existing = state.items.find((i) => i.id === CHURCH_COVENANT_ITEM_ID);
     if (existing) {
-      if (goLiveImmediately) {
+      if (action === 'live') {
         dispatch({ type: 'GO_LIVE', itemId: existing.id, slideIndex: 0 });
       } else {
         dispatch({ type: 'PREVIEW_SLIDE', itemId: existing.id, slideIndex: 0 });
+        if (action === 'edit') setInlineEditMode(true);
       }
       return;
     }
@@ -1486,8 +1487,11 @@ const PHONE_AUDIO_SINK_ID = '__phone_remote__';
       type: 'ADD_ITEM',
       item: covenantItem,
       selectImmediately: true,
-      goLiveImmediately,
+      goLiveImmediately: action === 'live',
     });
+    if (action === 'edit') {
+      setInlineEditMode(true);
+    }
   };
 
   const handleExportServiceFile = async (): Promise<string | null> => {

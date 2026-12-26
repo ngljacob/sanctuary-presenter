@@ -6,6 +6,7 @@ import {
   Image as ImageIcon,
   Keyboard,
   Music,
+  Pencil,
   Play,
   Plus,
   Radio,
@@ -57,7 +58,7 @@ interface ChurchToolsModalProps {
   onUpdateAnnouncementLoop: (next: AnnouncementLoopState) => void;
   onUpdateStageAlert: (next: StageAlertState | null) => void;
   onUpdateShortcuts: (next: ShortcutPreferences) => void;
-  onLaunchCovenant: (goLiveImmediately: boolean) => void;
+  onLaunchCovenant: (action: 'live' | 'add' | 'edit') => void;
   onClose: () => void;
 }
 
@@ -540,7 +541,7 @@ export const ChurchToolsModal: React.FC<ChurchToolsModalProps> = ({
                     type="button"
                     className="btn btn--live-send btn--sm"
                     onClick={() => {
-                      onLaunchCovenant(true);
+                      onLaunchCovenant('live');
                       onClose();
                     }}
                   >
@@ -552,9 +553,20 @@ export const ChurchToolsModal: React.FC<ChurchToolsModalProps> = ({
                   </button>
                   <button
                     type="button"
+                    className="btn btn--primary btn--sm"
+                    onClick={() => {
+                      onLaunchCovenant('edit');
+                      onClose();
+                    }}
+                  >
+                    <Pencil size={13} />
+                    Edit Slides
+                  </button>
+                  <button
+                    type="button"
                     className="btn btn--secondary btn--sm"
                     onClick={() => {
-                      onLaunchCovenant(false);
+                      onLaunchCovenant('add');
                       onClose();
                     }}
                   >

@@ -506,9 +506,17 @@ export function buildPassageSlides(
     charCount = 0;
   };
 
-  for (const verse of primary.verses) {
+  for (let i = 0; i < primary.verses.length; i++) {
+    const verse = primary.verses[i];
     const projected = charCount + verse.text.length;
-    if (bucket.length > 0 && (bucket.length >= 3 || projected > 250)) {
+    const remainingAfterThis = primary.verses.length - 1 - i;
+    // Always group 2–3 verses per slide in Grouped mode:
+    // - Never flush a 1-verse bucket when another verse is available
+    // - Flush at 3 verses, or at 2 verses when adding a 3rd would exceed ~380 chars (or when 4 verses split evenly as 2 + 2)
+    if (
+      bucket.length >= 3 ||
+      (bucket.length === 2 && (projected > 380 || remainingAfterThis === 1))
+    ) {
       flushBucket();
     }
     bucket.push(verse);
