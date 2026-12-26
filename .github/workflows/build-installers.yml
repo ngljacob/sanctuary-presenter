@@ -5,6 +5,10 @@ on:
     branches: [ main ]
   workflow_dispatch:
 
+concurrency:
+  group: build-installers-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build-mac-apple-silicon:
     name: MacBook Apple Silicon M1–M4 (.dmg)
