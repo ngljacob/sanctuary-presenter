@@ -151,6 +151,13 @@ describe('Sanctuary Bible Engine (Full KJV + Full ESV + Full NIV + Full Hiligayn
 
     const groupedSlides = buildPassageSlides(kjv, null, { layout: 'grouped' });
     expect(groupedSlides.length).toBeLessThan(5);
+
+    // Grouped (2-3) Side-by-Side groups 2+ verses on BOTH versions per slide
+    const hil = lookupOfflinePassage(hilBooks, ref, 'hiligaynon')!;
+    const groupedDualSlides = buildPassageSlides(kjv, hil, { layout: 'grouped' });
+    expect(groupedDualSlides.length).toBeLessThan(5);
+    expect(groupedDualSlides[0].dualColumns?.leftLines.length).toBeGreaterThanOrEqual(2);
+    expect(groupedDualSlides[0].dualColumns?.rightLines.length).toBeGreaterThanOrEqual(2);
   });
 
   it('looks up Hiligaynon passages with Hiligaynon book names and builds KJV + Hiligaynon side-by-side slides', () => {

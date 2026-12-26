@@ -1,0 +1,13 @@
+{
+  "appId": "org.redeemedbaptist.sanctuary.remote",
+  "appName": "Sanctuary Remote",
+  "webDir": "dist",
+  "bundledWebRuntime": false,
+  "server": {
+    "cleartext": true,
+    "androidScheme": "http"
+  },
+  "android": {
+    "allowMixedContent": true
+  }
+}

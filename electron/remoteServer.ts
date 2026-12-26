@@ -1638,6 +1638,33 @@ export class PhoneRemoteServer {
   private handleRequest(req: IncomingMessage, res: ServerResponse): void {
     const url = new URL(req.url ?? '/', `http://localhost:${this.port}`);
 
+    // Allow the dedicated Sanctuary Remote mobile app (Capacitor / Android / iOS) to call the API
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+
+    if (req.method === 'OPTIONS') {
+      res.writeHead(204);
+      res.end();
+      return;
+    }
+
+    if (req.method === 'GET' && url.pathname === '/api/ping') {
+      res.writeHead(200, {
+        'Content-Type': 'application/json',
+        'Cache-Control': 'no-store',
+      });
+      res.end(
+        JSON.stringify({
+          ok: true,
+          app: 'Sanctuary',
+          requirePin: this.requirePin,
+          churchName: this.latestState?.churchName ?? 'Sanctuary',
+        })
+      );
+      return;
+    }
+
     if (req.method === 'GET' && (url.pathname === '/' || url.pathname === '/index.html')) {
       res.writeHead(200, {
         'Content-Type': 'text/html; charset=utf-8',

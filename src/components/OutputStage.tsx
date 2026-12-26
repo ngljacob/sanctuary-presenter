@@ -349,8 +349,41 @@ const CongregationSlideView: React.FC<{
   const textAlign = slideStyle?.textAlign ?? 'center';
   const alignItems =
     textAlign === 'left' ? 'flex-start' : textAlign === 'right' ? 'flex-end' : 'center';
-  const headingScale = ((slideStyle?.headingScale ?? 100) / 100) * (viewerAdjust.textScale / 100);
-  const bodyScale = ((slideStyle?.bodyScale ?? 100) / 100) * (viewerAdjust.textScale / 100);
+
+  // Auto-fit scaling for dense scripture / grouped / side-by-side slides so verses never crop
+  let autoBodyScale = 1;
+  let autoHeadingScale = 1;
+  let autoGapScale = 1;
+  if (slide && !slide.isTitleSlide && !slide.imageUrl) {
+    if (slide.dualColumns) {
+      const leftChars = slide.dualColumns.leftLines.reduce((sum, l) => sum + l.length, 0);
+      const rightChars = slide.dualColumns.rightLines.reduce((sum, l) => sum + l.length, 0);
+      const maxColChars = Math.max(leftChars, rightChars);
+      const maxColLines = Math.max(
+        slide.dualColumns.leftLines.length,
+        slide.dualColumns.rightLines.length
+      );
+      const dualLoad = maxColChars + Math.max(0, maxColLines - 1) * 45;
+      if (dualLoad > 165) {
+        autoBodyScale = Math.max(0.56, Math.min(1, Math.sqrt(170 / dualLoad)));
+        autoHeadingScale = Math.max(0.74, Math.min(1, 0.7 + 0.3 * autoBodyScale));
+        autoGapScale = Math.max(0.55, autoBodyScale);
+      }
+    } else if (isScriptureOrSermon) {
+      const totalChars = slide.lines.reduce((sum, l) => sum + l.length, 0);
+      const proseLoad = totalChars + Math.max(0, slide.lines.length - 1) * 42;
+      if (proseLoad > 205) {
+        autoBodyScale = Math.max(0.58, Math.min(1, Math.sqrt(210 / proseLoad)));
+        autoHeadingScale = Math.max(0.75, Math.min(1, 0.72 + 0.28 * autoBodyScale));
+        autoGapScale = Math.max(0.55, autoBodyScale);
+      }
+    }
+  }
+
+  const headingScale =
+    ((slideStyle?.headingScale ?? 100) / 100) * (viewerAdjust.textScale / 100) * autoHeadingScale;
+  const bodyScale =
+    ((slideStyle?.bodyScale ?? 100) / 100) * (viewerAdjust.textScale / 100) * autoBodyScale;
 
   return (
     <div
@@ -366,6 +399,7 @@ const CongregationSlideView: React.FC<{
           '--viewer-text-scale': viewerAdjust.textScale / 100,
           '--slide-heading-scale': headingScale,
           '--slide-body-scale': bodyScale,
+          '--auto-gap-scale': autoGapScale,
           '--theme-text-shadow': theme.textShadowCss,
           '--theme-heading-font': customFontCss ?? theme.headingFontCss,
           '--theme-body-font': customFontCss ?? theme.bodyFontCss,

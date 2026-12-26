@@ -2101,7 +2101,8 @@ body.is-resizing-row * {
   align-items: center;
   justify-content: center;
   text-align: center;
-  gap: 3.4cqh;
+  gap: calc(3.2cqh * var(--auto-gap-scale, 1));
+  overflow: hidden;
 }
 
 .stage-heading {
@@ -2121,8 +2122,8 @@ body.is-resizing-row * {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 2.35cqh;
-  max-width: 90%;
+  gap: calc(2.2cqh * var(--auto-gap-scale, 1));
+  max-width: 92%;
 }
 
 .stage-lines--lyrics .stage-line {
@@ -3896,7 +3897,7 @@ body.is-resizing-row * {
 .stage-dual-col {
   display: flex;
   flex-direction: column;
-  gap: 1.8cqh;
+  gap: calc(1.7cqh * var(--auto-gap-scale, 1));
 }
 
 .stage-dual-version {
@@ -4000,9 +4001,19 @@ body.is-resizing-row * {
 }
 
 .bible-chap-select {
-  width: 82px;
+  min-width: 112px;
+  width: auto;
   padding: 4px 8px;
   font-size: 12px;
+}
+
+.select-input.is-placeholder {
+  color: var(--text-muted);
+}
+
+.bible-verse-input::placeholder {
+  color: var(--text-muted);
+  opacity: 1;
 }
 
 .bible-history-row {

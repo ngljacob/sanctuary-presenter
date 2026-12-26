@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import {
   Bell,
   BookOpen,
+  Check,
   Clock,
   Image as ImageIcon,
   Keyboard,
@@ -16,7 +17,13 @@ import {
   Tv,
   X,
 } from 'lucide-react';
-import { buildChurchCovenantServiceItem } from '../data/churchCovenant';
+import {
+  getDefaultChurchCovenantSlides,
+  hasCustomChurchCovenant,
+  loadChurchCovenantSlides,
+  resetChurchCovenantSlides,
+  saveChurchCovenantSlides,
+} from '../data/churchCovenant';
 import { sanctuaryBridge } from '../lib/bridge';
 import {
   AnnouncementLoopState,
@@ -24,6 +31,7 @@ import {
   CountdownState,
   LowerThirdBgMode,
   ShortcutPreferences,
+  Slide,
   StageAlertState,
 } from '../types/presentation';
 
@@ -59,6 +67,7 @@ interface ChurchToolsModalProps {
   onUpdateStageAlert: (next: StageAlertState | null) => void;
   onUpdateShortcuts: (next: ShortcutPreferences) => void;
   onLaunchCovenant: (action: 'live' | 'add' | 'edit') => void;
+  onSyncCovenantSlides?: (slides: Slide[]) => void;
   onClose: () => void;
 }
 
@@ -98,9 +107,20 @@ export const ChurchToolsModal: React.FC<ChurchToolsModalProps> = ({
   onUpdateStageAlert,
   onUpdateShortcuts,
   onLaunchCovenant,
+  onSyncCovenantSlides,
   onClose,
 }) => {
   const [tab, setTab] = useState<ChurchToolTab>(initialTab);
+  const [covenantSlides, setCovenantSlides] = useState<Slide[]>(() =>
+    loadChurchCovenantSlides(churchName)
+  );
+  const [covenantCustomized, setCovenantCustomized] = useState<boolean>(() =>
+    hasCustomChurchCovenant()
+  );
+  const [editingCovenantId, setEditingCovenantId] = useState<string | null>(null);
+  const [covDraftLabel, setCovDraftLabel] = useState('');
+  const [covDraftHeading, setCovDraftHeading] = useState('');
+  const [covDraftBody, setCovDraftBody] = useState('');
   const [customMins, setCustomMins] = useState(() =>
     Math.max(1, Math.round((countdown.durationSeconds || 300) / 60))
   );
@@ -524,76 +544,175 @@ export const ChurchToolsModal: React.FC<ChurchToolsModalProps> = ({
             </div>
           )}
 
-          {tab === 'covenant' && (() => {
-            const covenantDeck = buildChurchCovenantServiceItem(churchName);
-            return (
-              <div className="tools-section">
-                <p className="services-template-desc">
-                  Ready whenever you need it (e.g., Communion Sunday) without cluttering your weekly
-                  Service Order. Press{' '}
-                  <strong>{shortcuts.enabled && shortcuts.covenant ? shortcuts.covenant : 'V'}</strong>{' '}
-                  anytime (customizable in <strong>Shortcuts</strong>) or click below to present
-                  slide-by-slide with your arrows or clicker.
-                </p>
+          {tab === 'covenant' && (
+            <div className="tools-section">
+              <p className="services-template-desc">
+                Ready whenever you need it (e.g., Communion Sunday) without cluttering your weekly
+                Service Order. Press{' '}
+                <strong>{shortcuts.enabled && shortcuts.covenant ? shortcuts.covenant : 'V'}</strong>{' '}
+                anytime or click <strong>Edit</strong> on any box below to edit the text directly.
+              </p>
 
-                <div className="tools-quick-row">
+              <div className="tools-quick-row">
+                <button
+                  type="button"
+                  className="btn btn--live-send btn--sm"
+                  onClick={() => {
+                    onLaunchCovenant('live');
+                    onClose();
+                  }}
+                >
+                  <Radio size={13} />
+                  Live Now
+                  {shortcuts.enabled && shortcuts.covenant && (
+                    <kbd style={{ marginLeft: 5 }}>{shortcuts.covenant}</kbd>
+                  )}
+                </button>
+                <button
+                  type="button"
+                  className="btn btn--secondary btn--sm"
+                  onClick={() => {
+                    onLaunchCovenant('add');
+                    onClose();
+                  }}
+                >
+                  <Plus size={13} />
+                  Add to Service Order
+                </button>
+                {covenantCustomized && (
                   <button
                     type="button"
-                    className="btn btn--live-send btn--sm"
+                    className="btn btn--secondary btn--xs"
+                    style={{ marginLeft: 'auto' }}
                     onClick={() => {
-                      onLaunchCovenant('live');
-                      onClose();
+                      resetChurchCovenantSlides();
+                      const defaults = getDefaultChurchCovenantSlides(churchName);
+                      setCovenantSlides(defaults);
+                      setCovenantCustomized(false);
+                      setEditingCovenantId(null);
+                      onSyncCovenantSlides?.(defaults);
                     }}
                   >
-                    <Radio size={13} />
-                    Live Now
-                    {shortcuts.enabled && shortcuts.covenant && (
-                      <kbd style={{ marginLeft: 5 }}>{shortcuts.covenant}</kbd>
-                    )}
+                    <RotateCcw size={12} />
+                    Reset Default
                   </button>
-                  <button
-                    type="button"
-                    className="btn btn--primary btn--sm"
-                    onClick={() => {
-                      onLaunchCovenant('edit');
-                      onClose();
-                    }}
-                  >
-                    <Pencil size={13} />
-                    Edit Slides
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn--secondary btn--sm"
-                    onClick={() => {
-                      onLaunchCovenant('add');
-                      onClose();
-                    }}
-                  >
-                    <Plus size={13} />
-                    Add to Service Order
-                  </button>
-                </div>
+                )}
+              </div>
 
-                <div className="bible-slides-list">
-                  {covenantDeck.slides.map((sl) => (
+              <div className="bible-slides-list">
+                {covenantSlides.map((sl) => {
+                  const isEditing = editingCovenantId === sl.id;
+                  return (
                     <div key={sl.id} className="bible-slide-preview-card">
                       <div className="bible-slide-preview-head">
                         <span className="slide-card-label">{sl.label}</span>
-                        {sl.isTitleSlide && <span className="meta-pill">Title Cover</span>}
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                          {sl.isTitleSlide && <span className="meta-pill">Title Cover</span>}
+                          {!isEditing && (
+                            <button
+                              type="button"
+                              className="btn btn--secondary btn--xs"
+                              onClick={() => {
+                                setEditingCovenantId(sl.id);
+                                setCovDraftLabel(sl.label);
+                                setCovDraftHeading(sl.heading ?? '');
+                                setCovDraftBody(sl.lines.join('\n'));
+                              }}
+                            >
+                              <Pencil size={11} />
+                              Edit
+                            </button>
+                          )}
+                        </div>
                       </div>
-                      <div className="bible-slide-preview-lines">
-                        {sl.heading && sl.isTitleSlide && <strong>{sl.heading}</strong>}
-                        {sl.lines.map((line, i) => (
-                          <p key={i}>{line}</p>
-                        ))}
-                      </div>
+
+                      {isEditing ? (
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 6 }}>
+                          <div style={{ display: 'flex', gap: 8 }}>
+                            <input
+                              type="text"
+                              className="text-input"
+                              style={{ width: 120, fontSize: 12 }}
+                              value={covDraftLabel}
+                              onChange={(e) => setCovDraftLabel(e.target.value)}
+                              placeholder="Part label"
+                              aria-label="Slide label"
+                            />
+                            {sl.isTitleSlide && (
+                              <input
+                                type="text"
+                                className="text-input"
+                                style={{ flex: 1, fontSize: 12 }}
+                                value={covDraftHeading}
+                                onChange={(e) => setCovDraftHeading(e.target.value)}
+                                placeholder="Slide title"
+                                aria-label="Slide title"
+                              />
+                            )}
+                          </div>
+                          <textarea
+                            className="text-input"
+                            rows={sl.isTitleSlide ? 2 : 4}
+                            style={{ width: '100%', fontSize: 12.5, lineHeight: 1.5, resize: 'vertical', padding: '8px 10px' }}
+                            value={covDraftBody}
+                            onChange={(e) => setCovDraftBody(e.target.value)}
+                            placeholder="Type covenant lines (one line per row)..."
+                            autoFocus
+                          />
+                          <div style={{ display: 'flex', gap: 6, justifyContent: 'flex-end' }}>
+                            <button
+                              type="button"
+                              className="btn btn--secondary btn--xs"
+                              onClick={() => setEditingCovenantId(null)}
+                            >
+                              Cancel
+                            </button>
+                            <button
+                              type="button"
+                              className="btn btn--primary btn--xs"
+                              onClick={() => {
+                                const cleanedLines = covDraftBody
+                                  .split(/\r?\n/)
+                                  .map((l) => l.trim())
+                                  .filter(Boolean);
+                                const updated = covenantSlides.map((item) =>
+                                  item.id === sl.id
+                                    ? {
+                                        ...item,
+                                        label: covDraftLabel.trim() || item.label,
+                                        heading: sl.isTitleSlide
+                                          ? covDraftHeading.trim() || item.heading
+                                          : item.heading,
+                                        lines: cleanedLines.length > 0 ? cleanedLines : [''],
+                                      }
+                                    : item
+                                );
+                                setCovenantSlides(updated);
+                                saveChurchCovenantSlides(updated);
+                                setCovenantCustomized(true);
+                                setEditingCovenantId(null);
+                                onSyncCovenantSlides?.(updated);
+                              }}
+                            >
+                              <Check size={12} />
+                              Save
+                            </button>
+                          </div>
+                        </div>
+                      ) : (
+                        <div className="bible-slide-preview-lines">
+                          {sl.heading && sl.isTitleSlide && <strong>{sl.heading}</strong>}
+                          {sl.lines.map((line, i) => (
+                            <p key={i}>{line}</p>
+                          ))}
+                        </div>
+                      )}
                     </div>
-                  ))}
-                </div>
+                  );
+                })}
               </div>
-            );
-          })()}
+            </div>
+          )}
 
           {tab === 'alert' && (
             <div className="tools-section">

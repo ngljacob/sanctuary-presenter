@@ -450,30 +450,90 @@ export function buildPassageSlides(
     const secondaryBook = getBookDisplayName(secondary.bookIndex, secondary.version, true);
     const slides: Slide[] = [];
     const maxLen = Math.max(primary.verses.length, secondary.verses.length);
+
+    if (layout === 'per-verse') {
+      for (let i = 0; i < maxLen; i++) {
+        const v1 = primary.verses[i];
+        const v2 = secondary.verses[i];
+        const verseNum = v1?.verse ?? v2?.verse ?? i + 1;
+        const refHeading =
+          displayBook !== secondaryBook
+            ? `${displayBook} ${primary.chapter}:${verseNum} · ${secondaryBook} ${primary.chapter}:${verseNum}`
+            : `${displayBook} ${primary.chapter}:${verseNum}`;
+        slides.push({
+          id: `bible-dual-${primary.version}-${secondary.version}-${primary.bookIndex}-${primary.chapter}-${verseNum}`,
+          label: `${primary.chapter}:${verseNum}`,
+          heading: refHeading,
+          lines: [
+            v1 ? `${v1.verse} ${v1.text}` : '',
+            v2 ? `${v2.verse} ${v2.text}` : '',
+          ].filter(Boolean),
+          dualColumns: {
+            leftVersion: leftLabel,
+            leftLines: v1 ? [`${v1.verse} ${v1.text}`] : ['—'],
+            rightVersion: rightLabel,
+            rightLines: v2 ? [`${v2.verse} ${v2.text}`] : ['—'],
+          },
+        });
+      }
+      return slides;
+    }
+
+    // Grouped (2–3) Side-by-Side: pair 2 verses (or 3 short verses) on BOTH versions per slide,
+    // automatically limiting to 1 or 2 verses when long so nothing ever crops.
+    let dualBucket: Array<{ v1?: BibleVerse; v2?: BibleVerse; verseNum: number }> = [];
+    let dualCharLoad = 0;
+
+    const flushDualBucket = () => {
+      if (dualBucket.length === 0) return;
+      const firstV = dualBucket[0].verseNum;
+      const lastV = dualBucket[dualBucket.length - 1].verseNum;
+      const rangeStr = firstV === lastV ? `${firstV}` : `${firstV}–${lastV}`;
+      const refHeading =
+        displayBook !== secondaryBook
+          ? `${displayBook} ${primary.chapter}:${rangeStr} · ${secondaryBook} ${primary.chapter}:${rangeStr}`
+          : `${displayBook} ${primary.chapter}:${rangeStr}`;
+      const leftLines = dualBucket
+        .map((p) => (p.v1 ? `${p.v1.verse} ${p.v1.text}` : ''))
+        .filter(Boolean);
+      const rightLines = dualBucket
+        .map((p) => (p.v2 ? `${p.v2.verse} ${p.v2.text}` : ''))
+        .filter(Boolean);
+      slides.push({
+        id: `bible-dual-${primary.version}-${secondary.version}-${primary.bookIndex}-${primary.chapter}-${firstV}-${lastV}`,
+        label: `${primary.chapter}:${rangeStr}`,
+        heading: refHeading,
+        lines: [...leftLines, ...rightLines],
+        dualColumns: {
+          leftVersion: leftLabel,
+          leftLines: leftLines.length > 0 ? leftLines : ['—'],
+          rightVersion: rightLabel,
+          rightLines: rightLines.length > 0 ? rightLines : ['—'],
+        },
+      });
+      dualBucket = [];
+      dualCharLoad = 0;
+    };
+
     for (let i = 0; i < maxLen; i++) {
       const v1 = primary.verses[i];
       const v2 = secondary.verses[i];
       const verseNum = v1?.verse ?? v2?.verse ?? i + 1;
-      const refHeading =
-        displayBook !== secondaryBook
-          ? `${displayBook} ${primary.chapter}:${verseNum} · ${secondaryBook} ${primary.chapter}:${verseNum}`
-          : `${displayBook} ${primary.chapter}:${verseNum}`;
-      slides.push({
-        id: `bible-dual-${primary.version}-${secondary.version}-${primary.bookIndex}-${primary.chapter}-${verseNum}`,
-        label: `${primary.chapter}:${verseNum}`,
-        heading: refHeading,
-        lines: [
-          v1 ? `${v1.verse} ${v1.text}` : '',
-          v2 ? `${v2.verse} ${v2.text}` : '',
-        ].filter(Boolean),
-        dualColumns: {
-          leftVersion: leftLabel,
-          leftLines: v1 ? [`${v1.verse} ${v1.text}`] : ['—'],
-          rightVersion: rightLabel,
-          rightLines: v2 ? [`${v2.verse} ${v2.text}`] : ['—'],
-        },
-      });
+      const pairMaxLen = Math.max(v1?.text.length ?? 0, v2?.text.length ?? 0);
+      const projected = dualCharLoad + pairMaxLen;
+      const remainingAfterThis = maxLen - 1 - i;
+
+      if (
+        dualBucket.length >= 3 ||
+        (dualBucket.length === 2 && (projected > 220 || remainingAfterThis === 1)) ||
+        (dualBucket.length === 1 && projected > 300)
+      ) {
+        flushDualBucket();
+      }
+      dualBucket.push({ v1, v2, verseNum });
+      dualCharLoad += pairMaxLen;
     }
+    flushDualBucket();
     return slides;
   }
 
@@ -510,12 +570,14 @@ export function buildPassageSlides(
     const verse = primary.verses[i];
     const projected = charCount + verse.text.length;
     const remainingAfterThis = primary.verses.length - 1 - i;
-    // Always group 2–3 verses per slide in Grouped mode:
-    // - Never flush a 1-verse bucket when another verse is available
-    // - Flush at 3 verses, or at 2 verses when adding a 3rd would exceed ~380 chars (or when 4 verses split evenly as 2 + 2)
+    // Smart Grouped (2–3) chunking:
+    // - Group up to 3 verses when total text fits comfortably (~290 chars)
+    // - Limit to 2 verses when a 3rd would crowd the slide (or when 4 verses split evenly as 2 + 2)
+    // - Limit to 1 verse only when 2 very long verses would exceed ~340 chars so nothing ever crops
     if (
       bucket.length >= 3 ||
-      (bucket.length === 2 && (projected > 380 || remainingAfterThis === 1))
+      (bucket.length === 2 && (projected > 290 || remainingAfterThis === 1)) ||
+      (bucket.length === 1 && projected > 340)
     ) {
       flushBucket();
     }

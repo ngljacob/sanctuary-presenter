@@ -601,7 +601,7 @@ export const BiblePanelModal: React.FC<BiblePanelModalProps> = ({
         <div className="bible-nav-row">
           <div className="bible-book-pickers">
             <select
-              className="select-input bible-book-select"
+              className={`select-input bible-book-select ${!activeRef ? 'is-placeholder' : ''}`}
               value={activeRef ? String(activeRef.bookIndex) : ''}
               onChange={(e) => {
                 if (e.target.value === '') return;
@@ -656,7 +656,7 @@ export const BiblePanelModal: React.FC<BiblePanelModalProps> = ({
             </select>
 
             <select
-              className="select-input bible-chap-select"
+              className={`select-input bible-chap-select ${!activeRef ? 'is-placeholder' : ''}`}
               value={activeRef ? String(activeRef.chapter) : ''}
               onChange={(e) => {
                 if (e.target.value === '') return;

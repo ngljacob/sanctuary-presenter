@@ -5532,6 +5532,16 @@ const PHONE_AUDIO_SINK_ID = '__phone_remote__';
           onUpdateStageAlert={setStageAlert}
           onUpdateShortcuts={setShortcuts}
           onLaunchCovenant={handleLaunchCovenant}
+          onSyncCovenantSlides={(updatedSlides) => {
+            const existing = state.items.find((i) => i.id === CHURCH_COVENANT_ITEM_ID);
+            if (existing) {
+              dispatch({
+                type: 'UPDATE_ITEM',
+                itemId: existing.id,
+                patch: { slides: updatedSlides },
+              });
+            }
+          }}
           onClose={() => setChurchToolsModal((prev) => ({ ...prev, open: false }))}
         />
       )}
