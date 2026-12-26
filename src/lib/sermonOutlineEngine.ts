@@ -17,7 +17,10 @@ export type SermonStylePackId =
   | 'pastel-grace'
   | 'cinematic-sanctuary'
   | 'modern-sunlight'
-  | 'classic-scripture';
+  | 'classic-scripture'
+  | 'vintage-burgundy'
+  | 'bold-coral-editorial'
+  | 'watercolor-faith';
 
 export interface SermonStylePack {
   id: SermonStylePackId;
@@ -104,6 +107,48 @@ export const SERMON_STYLE_PACKS: SermonStylePack[] = [
     closingTheme: 'calvary',
     headingFont: 'garamond',
     bodyFont: 'lora',
+  },
+  {
+    id: 'vintage-burgundy',
+    name: 'Vintage Burgundy Gold',
+    description: 'Deep velvet burgundy with ornate gold frames & classic serif elegance',
+    swatch: 'linear-gradient(135deg, #4a0f14 0%, #7f1d2d 55%, #e0b96e 100%)',
+    coverTheme: 'christmas-crimson',
+    dividerTheme: 'calvary',
+    bodyTheme: 'botanical-gold-frame',
+    scriptureTheme: 'christmas-crimson',
+    quoteTheme: 'calvary',
+    closingTheme: 'christmas-crimson',
+    headingFont: 'georgia',
+    bodyFont: 'lora',
+  },
+  {
+    id: 'bold-coral-editorial',
+    name: 'Bold Peach & Coral',
+    description: 'Modern warm peach canvas with punchy bold typography & high-energy emphasis',
+    swatch: 'linear-gradient(135deg, #ffefe8 0%, #f25c30 60%, #18181b 100%)',
+    coverTheme: 'pastel-peach',
+    dividerTheme: 'golden-hour',
+    bodyTheme: 'pastel-peach',
+    scriptureTheme: 'grace-ivory',
+    quoteTheme: 'pastel-peach',
+    closingTheme: 'golden-hour',
+    headingFont: 'inter',
+    bodyFont: 'inter',
+  },
+  {
+    id: 'watercolor-faith',
+    name: 'Watercolor Meadow',
+    description: 'Warm parchment, botanical sage & sepia golden-hour harmony',
+    swatch: 'linear-gradient(135deg, #f9f5ee 0%, #c9a678 55%, #563c24 100%)',
+    coverTheme: 'sanctuary-linen',
+    dividerTheme: 'botanical-olive',
+    bodyTheme: 'pastel-matcha-oat',
+    scriptureTheme: 'sanctuary-linen',
+    quoteTheme: 'botanical-gold-frame',
+    closingTheme: 'botanical-olive',
+    headingFont: 'palatino',
+    bodyFont: 'source-sans',
   },
 ];
 

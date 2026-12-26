@@ -315,6 +315,7 @@ export interface ShortcutPreferences {
   covenant: string;
   openAlert: string;
   clearAlert: string;
+  mute?: string;
 }
 
 export interface CountdownState {

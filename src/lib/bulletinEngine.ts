@@ -1,10 +1,24 @@
 import { ProgramPart, ServiceItem } from '../types/presentation';
 
 export type BulletinStyleId =
-  | 'sanctuary-gold'
-  | 'pastel-rose'
-  | 'modern-editorial'
-  | 'festive-crimson';
+  | 'floral-blush-garden'
+  | 'vintage-burgundy-filigree'
+  | 'watercolor-faith'
+  | 'modern-coral-bold'
+  | 'pastel-lavender-bloom'
+  | 'grace-monochrome'
+  | 'ochre-parchment'
+  | 'sanctuary-gold';
+
+export type BulletinArtMotif =
+  | 'floral-bouquet'
+  | 'vintage-filigree'
+  | 'watercolor-meadow'
+  | 'bold-coral'
+  | 'lavender-wildflower'
+  | 'grace-cross'
+  | 'ochre-paper'
+  | 'gold-ornament';
 
 export type BulletinFormatId =
   | 'a4-bifold'
@@ -65,10 +79,13 @@ export interface BulletinStylePreset {
   id: BulletinStyleId;
   name: string;
   description: string;
+  artMotif: BulletinArtMotif;
+  isDark?: boolean;
   paperBg: string;
   accentBg: string;
   primaryColor: string;
   accentColor: string;
+  secondaryArtColor: string;
   textColor: string;
   mutedColor: string;
   borderColor: string;
@@ -78,58 +95,132 @@ export interface BulletinStylePreset {
 
 export const BULLETIN_STYLES: BulletinStylePreset[] = [
   {
-    id: 'sanctuary-gold',
-    name: 'Classic Sanctuary Gold',
-    description: 'Antique gold double-line border, ivory paper & timeless serif typography',
-    paperBg: '#fdfbf6',
-    accentBg: '#f6efe0',
-    primaryColor: '#2c241b',
-    accentColor: '#b08938',
-    textColor: '#2d261e',
-    mutedColor: '#6f6253',
-    borderColor: '#d4b46a',
-    headingFont: 'Georgia, "Times New Roman", serif',
-    bodyFont: '"Segoe UI", Inter, sans-serif',
-  },
-  {
-    id: 'pastel-rose',
-    name: 'Pastel Rose Botanical',
-    description: 'Soft rose-blush ribbons, botanical accents & warm pearl cardstock',
+    id: 'floral-blush-garden',
+    name: 'Floral Blush Garden',
+    description: 'Lush rose & eucalyptus corner bouquets, floral wreath & warm blush cardstock',
+    artMotif: 'floral-bouquet',
     paperBg: '#fff8fa',
-    accentBg: '#fce8f0',
-    primaryColor: '#5c1d37',
-    accentColor: '#b83b68',
+    accentBg: '#fde8f0',
+    primaryColor: '#5c1a36',
+    accentColor: '#c94b78',
+    secondaryArtColor: '#6d8f73',
     textColor: '#3d1928',
-    mutedColor: '#7c4c60',
-    borderColor: '#e6a8bf',
+    mutedColor: '#7a4a5e',
+    borderColor: '#e4a4bc',
     headingFont: 'Georgia, "Palatino Linotype", serif',
     bodyFont: '"Segoe UI", Inter, sans-serif',
   },
   {
-    id: 'modern-editorial',
-    name: 'Modern Editorial Navy',
-    description: 'Clean navy accent bars, crisp sans-serif hierarchy & balanced whitespace',
-    paperBg: '#ffffff',
-    accentBg: '#eef3f9',
-    primaryColor: '#172554',
-    accentColor: '#2563eb',
-    textColor: '#1e293b',
-    mutedColor: '#5b6980',
-    borderColor: '#93c5fd',
-    headingFont: '"Segoe UI", Inter, sans-serif',
+    id: 'vintage-burgundy-filigree',
+    name: 'Vintage Burgundy Filigree',
+    description: 'Deep velvet burgundy with ornate antique gold corner filigree & vintage plaque',
+    artMotif: 'vintage-filigree',
+    isDark: true,
+    paperBg: '#4a0f14',
+    accentBg: 'rgba(232, 200, 138, 0.12)',
+    primaryColor: '#f5dfb3',
+    accentColor: '#e0b96e',
+    secondaryArtColor: '#c59246',
+    textColor: '#f8ecd5',
+    mutedColor: '#d9be94',
+    borderColor: '#d8b068',
+    headingFont: 'Georgia, "Times New Roman", serif',
     bodyFont: '"Segoe UI", Inter, sans-serif',
   },
   {
-    id: 'festive-crimson',
-    name: 'Festive Special Sunday',
-    description: 'Rich burgundy-crimson & champagne gold for Christmas, Easter & Anniversaries',
-    paperBg: '#fffaf7',
-    accentBg: '#f8e7e9',
-    primaryColor: '#7f1d2d',
-    accentColor: '#b4822c',
-    textColor: '#31151b',
-    mutedColor: '#7a545b',
-    borderColor: '#d9a441',
+    id: 'watercolor-faith',
+    name: 'Watercolor Meadow',
+    description: 'Warm parchment, golden-sepia watercolor brush wash, wild grass & star divider',
+    artMotif: 'watercolor-meadow',
+    paperBg: '#f9f5ee',
+    accentBg: '#efe4d2',
+    primaryColor: '#563c24',
+    accentColor: '#8c6239',
+    secondaryArtColor: '#c9a678',
+    textColor: '#3e2c1c',
+    mutedColor: '#7a634b',
+    borderColor: '#cbb089',
+    headingFont: 'Georgia, "Palatino Linotype", serif',
+    bodyFont: '"Segoe UI", Inter, sans-serif',
+  },
+  {
+    id: 'modern-coral-bold',
+    name: 'Bold Coral Editorial',
+    description: 'Warm peach-blush canvas, ultra-bold display titles & vivid coral highlight bars',
+    artMotif: 'bold-coral',
+    paperBg: '#ffefe8',
+    accentBg: '#ffdfd1',
+    primaryColor: '#111111',
+    accentColor: '#f25c30',
+    secondaryArtColor: '#ff8a65',
+    textColor: '#18181b',
+    mutedColor: '#52525b',
+    borderColor: '#f25c30',
+    headingFont: '"Segoe UI", "Arial Black", Inter, sans-serif',
+    bodyFont: '"Segoe UI", Inter, sans-serif',
+  },
+  {
+    id: 'pastel-lavender-bloom',
+    name: 'Lavender Wildflower',
+    description: 'Soft lavender watercolor washes with delicate blooming wildflower sprigs',
+    artMotif: 'lavender-wildflower',
+    paperBg: '#faf8ff',
+    accentBg: '#eee9fb',
+    primaryColor: '#3b2b6b',
+    accentColor: '#7c5cbf',
+    secondaryArtColor: '#769a82',
+    textColor: '#2d2449',
+    mutedColor: '#675c89',
+    borderColor: '#c5b4e8',
+    headingFont: 'Georgia, "Palatino Linotype", serif',
+    bodyFont: '"Segoe UI", Inter, sans-serif',
+  },
+  {
+    id: 'grace-monochrome',
+    name: 'Grace Cross Minimal',
+    description: 'Moody twilight charcoal with luminous cross silhouette & crisp white elegance',
+    artMotif: 'grace-cross',
+    isDark: true,
+    paperBg: '#1c1f24',
+    accentBg: 'rgba(255, 255, 255, 0.08)',
+    primaryColor: '#ffffff',
+    accentColor: '#d1d5db',
+    secondaryArtColor: '#9ca3af',
+    textColor: '#f1f5f9',
+    mutedColor: '#b0b8c5',
+    borderColor: 'rgba(255, 255, 255, 0.28)',
+    headingFont: 'Georgia, "Times New Roman", serif',
+    bodyFont: '"Segoe UI", Inter, sans-serif',
+  },
+  {
+    id: 'ochre-parchment',
+    name: 'Warm Parchment & Ochre',
+    description: 'Organic layered cream paper with bold antique ochre typography & modern lines',
+    artMotif: 'ochre-paper',
+    paperBg: '#f6f3eb',
+    accentBg: '#ebe4d3',
+    primaryColor: '#966b1d',
+    accentColor: '#b48324',
+    secondaryArtColor: '#d5c7a8',
+    textColor: '#342c1e',
+    mutedColor: '#6f624c',
+    borderColor: '#c9a65d',
+    headingFont: '"Segoe UI", Georgia, serif',
+    bodyFont: '"Segoe UI", Inter, sans-serif',
+  },
+  {
+    id: 'sanctuary-gold',
+    name: 'Classic Sanctuary Gold',
+    description: 'Antique gold corner ornaments, cathedral cross & ivory fine cardstock',
+    artMotif: 'gold-ornament',
+    paperBg: '#fdfbf6',
+    accentBg: '#f6efe0',
+    primaryColor: '#2c241b',
+    accentColor: '#b08938',
+    secondaryArtColor: '#8c9c78',
+    textColor: '#2d261e',
+    mutedColor: '#6f6253',
+    borderColor: '#d4b46a',
     headingFont: 'Georgia, "Times New Roman", serif',
     bodyFont: '"Segoe UI", Inter, sans-serif',
   },
@@ -263,6 +354,169 @@ function escXml(s: string): string {
 }
 
 /**
+ * Generates rich, crisp decorative inline SVG artwork layers for each bulletin style
+ * (lush corner flower bouquets, vintage gold filigree scrolls, watercolor meadow washes,
+ * bold coral accent bars, wildflower sprigs, and dramatic cross backlight).
+ */
+function renderPanelArtOverlay(st: BulletinStylePreset, isCover = false): string {
+  const c1 = st.accentColor;
+  const c2 = st.secondaryArtColor;
+
+  if (st.artMotif === 'floral-bouquet' || st.artMotif === 'lavender-wildflower') {
+    const petalLight = st.id === 'floral-blush-garden' ? '#f9c5d5' : '#dcd0f7';
+    const cornerBouquet = `
+      <svg viewBox="0 0 120 120" width="76" height="76" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <path d="M10 112 C18 74, 42 42, 92 18" stroke="${c2}" stroke-width="2" stroke-linecap="round" opacity="0.72"/>
+        <path d="M22 96 C40 86, 54 74, 66 56" stroke="${c2}" stroke-width="1.5" stroke-linecap="round" opacity="0.65"/>
+        <ellipse cx="48" cy="40" rx="14" ry="6" transform="rotate(-38 48 40)" fill="${c2}" opacity="0.32"/>
+        <ellipse cx="72" cy="24" rx="13" ry="5.5" transform="rotate(-22 72 24)" fill="${c2}" opacity="0.28"/>
+        <ellipse cx="26" cy="70" rx="14" ry="6" transform="rotate(-62 26 70)" fill="${c2}" opacity="0.32"/>
+        <ellipse cx="56" cy="68" rx="12" ry="5" transform="rotate(-15 56 68)" fill="${c2}" opacity="0.25"/>
+        <g transform="translate(26 28)">
+          <circle cx="0" cy="-9" r="9" fill="${petalLight}" opacity="0.9"/>
+          <circle cx="8.5" cy="-3" r="9" fill="${petalLight}" opacity="0.88"/>
+          <circle cx="5.5" cy="7" r="9" fill="${c1}" opacity="0.45"/>
+          <circle cx="-5.5" cy="7" r="9" fill="${petalLight}" opacity="0.88"/>
+          <circle cx="-8.5" cy="-3" r="9" fill="${c1}" opacity="0.38"/>
+          <circle cx="0" cy="0" r="6" fill="${c1}" opacity="0.85"/>
+          <circle cx="0" cy="0" r="2.6" fill="#fff7dc"/>
+        </g>
+        <g transform="translate(62 18) scale(0.62)">
+          <circle cx="0" cy="-9" r="9" fill="${petalLight}"/>
+          <circle cx="8" cy="2" r="9" fill="${c1}" opacity="0.48"/>
+          <circle cx="-8" cy="2" r="9" fill="${petalLight}"/>
+          <circle cx="0" cy="0" r="5" fill="${c1}" opacity="0.85"/>
+        </g>
+        <g transform="translate(18 66) scale(0.56)">
+          <circle cx="0" cy="-9" r="9" fill="${petalLight}"/>
+          <circle cx="8" cy="2" r="9" fill="${c1}" opacity="0.48"/>
+          <circle cx="-8" cy="2" r="9" fill="${petalLight}"/>
+          <circle cx="0" cy="0" r="5" fill="${c1}" opacity="0.85"/>
+        </g>
+      </svg>`;
+    return `
+      <div class="art-corner art-tl">${cornerBouquet}</div>
+      <div class="art-corner art-tr">${cornerBouquet}</div>
+      <div class="art-corner art-bl">${cornerBouquet}</div>
+      <div class="art-corner art-br">${cornerBouquet}</div>
+      ${
+        isCover
+          ? `<div class="art-center-wreath">
+              <svg viewBox="0 0 220 220" width="165" height="165" fill="none" xmlns="http://www.w3.org/2000/svg">
+                <circle cx="110" cy="110" r="94" stroke="${c2}" stroke-width="1.2" stroke-dasharray="3 4" opacity="0.45"/>
+                <circle cx="110" cy="110" r="88" stroke="${c1}" stroke-width="0.9" opacity="0.35"/>
+              </svg>
+            </div>`
+          : ''
+      }`;
+  }
+
+  if (st.artMotif === 'vintage-filigree' || st.artMotif === 'gold-ornament') {
+    const filigreeCorner = `
+      <svg viewBox="0 0 110 110" width="68" height="68" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <path d="M6 104 V14 C6 9 9 6 14 6 H104" stroke="${c1}" stroke-width="2.2"/>
+        <path d="M14 96 V20 C14 16 16 14 20 14 H96" stroke="${c1}" stroke-width="1" opacity="0.7"/>
+        <path d="M14 48 C28 48 36 38 36 24 C36 18 30 14 24 18 C18 22 22 32 30 30" stroke="${c1}" stroke-width="1.6" stroke-linecap="round"/>
+        <path d="M48 14 C48 28 38 36 24 36" stroke="${c1}" stroke-width="1.3" stroke-linecap="round" opacity="0.8"/>
+        <polygon points="14,14 22,18 18,22" fill="${c1}"/>
+        <circle cx="58" cy="14" r="2.4" fill="${c1}"/>
+        <circle cx="14" cy="58" r="2.4" fill="${c1}"/>
+      </svg>`;
+    const topFlourish = `
+      <svg viewBox="0 0 200 24" width="130" height="16" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <path d="M10 12 H78 C86 12 90 4 100 4 C110 4 114 12 122 12 H190" stroke="${c1}" stroke-width="1.3"/>
+        <path d="M62 12 C74 12 86 20 100 20 C114 20 126 12 138 12" stroke="${c1}" stroke-width="1" opacity="0.7"/>
+        <polygon points="100,6 106,12 100,18 94,12" fill="${c1}"/>
+        <circle cx="10" cy="12" r="2.5" fill="${c1}"/>
+        <circle cx="190" cy="12" r="2.5" fill="${c1}"/>
+      </svg>`;
+    return `
+      <div class="art-corner art-tl">${filigreeCorner}</div>
+      <div class="art-corner art-tr">${filigreeCorner}</div>
+      <div class="art-corner art-bl">${filigreeCorner}</div>
+      <div class="art-corner art-br">${filigreeCorner}</div>
+      ${isCover ? `<div class="art-flourish-top">${topFlourish}</div><div class="art-flourish-bot">${topFlourish}</div>` : ''}`;
+  }
+
+  if (st.artMotif === 'watercolor-meadow') {
+    return `
+      <div class="art-watercolor-wash">
+        <svg viewBox="0 0 400 220" preserveAspectRatio="none" width="100%" height="100%" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <radialGradient id="wc1" cx="50%" cy="55%" r="52%">
+              <stop offset="0%" stop-color="${c2}" stop-opacity="0.46"/>
+              <stop offset="68%" stop-color="${c1}" stop-opacity="0.22"/>
+              <stop offset="100%" stop-color="${c2}" stop-opacity="0"/>
+            </radialGradient>
+          </defs>
+          <ellipse cx="200" cy="125" rx="185" ry="82" fill="url(#wc1)"/>
+          <path d="M24 166 Q110 138 200 154 T376 146 L376 196 Q240 205 24 192 Z" fill="${c2}" opacity="0.22"/>
+          <path d="M45 182 Q52 148 56 128 M58 184 Q66 156 72 138 M74 185 Q78 162 84 148 M320 184 Q314 150 308 132 M334 182 Q328 156 322 142" stroke="${c1}" stroke-width="1.3" opacity="0.42" fill="none"/>
+        </svg>
+      </div>`;
+  }
+
+  if (st.artMotif === 'bold-coral') {
+    return `
+      <div class="art-coral-bar-top"></div>
+      <div class="art-coral-accent-dot"></div>`;
+  }
+
+  if (st.artMotif === 'grace-cross') {
+    return isCover
+      ? `<div class="art-grace-cross-bg">
+          <svg viewBox="0 0 240 320" width="180" height="240" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <defs>
+              <radialGradient id="cglow" cx="50%" cy="42%" r="50%">
+                <stop offset="0%" stop-color="#ffffff" stop-opacity="0.22"/>
+                <stop offset="100%" stop-color="#ffffff" stop-opacity="0"/>
+              </radialGradient>
+            </defs>
+            <circle cx="120" cy="130" r="105" fill="url(#cglow)"/>
+            <rect x="111" y="34" width="18" height="250" rx="2" fill="#000000" opacity="0.34"/>
+            <rect x="44" y="106" width="152" height="18" rx="2" fill="#000000" opacity="0.34"/>
+          </svg>
+        </div>`
+      : '';
+  }
+
+  if (st.artMotif === 'ochre-paper') {
+    return `<div class="art-ochre-band"></div>`;
+  }
+
+  return '';
+}
+
+function getSharedArtCss(st: BulletinStylePreset): string {
+  const darkTexture = st.isDark
+    ? `background-image: radial-gradient(circle at 50% 35%, rgba(255,255,255,0.06), transparent 65%);`
+    : `background-image: radial-gradient(circle at 50% 45%, rgba(255,255,255,0.55), transparent 72%);`;
+  const boldHighlightCss =
+    st.artMotif === 'bold-coral'
+      ? `.cover-sermon, .sec-heading span:first-child { background: ${st.accentColor}; color: #ffffff !important; padding: 1.5mm 3mm; border-radius: 2px; display: inline-block; }
+         .cover-church { text-transform: uppercase; letter-spacing: -0.02em; font-weight: 900 !important; }`
+      : '';
+
+  return `
+  .sheet { ${darkTexture} }
+  .panel-frame, .frame { position: relative; overflow: hidden; }
+  .art-corner { position: absolute; pointer-events: none; z-index: 0; opacity: 0.9; }
+  .art-tl { top: 2px; left: 2px; }
+  .art-tr { top: 2px; right: 2px; transform: scaleX(-1); }
+  .art-bl { bottom: 2px; left: 2px; transform: scaleY(-1); }
+  .art-br { bottom: 2px; right: 2px; transform: scale(-1, -1); }
+  .art-center-wreath { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; pointer-events: none; z-index: 0; opacity: 0.55; }
+  .art-flourish-top { position: absolute; top: 8mm; left: 0; right: 0; display: flex; justify-content: center; pointer-events: none; z-index: 0; opacity: 0.85; }
+  .art-flourish-bot { position: absolute; bottom: 13mm; left: 0; right: 0; display: flex; justify-content: center; pointer-events: none; z-index: 0; opacity: 0.85; transform: scaleY(-1); }
+  .art-watercolor-wash { position: absolute; inset: 18% 0 18% 0; pointer-events: none; z-index: 0; }
+  .art-coral-bar-top { position: absolute; top: 0; left: 0; right: 0; height: 4.5mm; background: ${st.accentColor}; pointer-events: none; z-index: 0; }
+  .art-coral-accent-dot { position: absolute; bottom: 6mm; right: 6mm; width: 10mm; height: 10mm; border-radius: 2px; background: ${st.accentColor}; opacity: 0.25; pointer-events: none; z-index: 0; }
+  .art-grace-cross-bg { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; pointer-events: none; z-index: 0; }
+  .art-ochre-band { position: absolute; inset: -15% 24% -15% 24%; background: ${st.secondaryArtColor}; opacity: 0.22; transform: rotate(14deg); pointer-events: none; z-index: 0; }
+  ${boldHighlightCss}`;
+}
+
+/**
  * Generates a self-contained 2-page A4 Landscape Duplex HTML document ready for
  * Electron printToPDF (100% offline) or browser print (flip on short edge -> fold in half = 4 sides).
  *
@@ -321,8 +575,11 @@ export function renderBulletinA4Html(data: BulletinData): string {
 
   // FORMAT 2: A4 Landscape 2-Up Half-Sheet Handout (2 identical A5 programs side-by-side)
   if (formatId === 'a4-half-2up') {
+    const artCss = getSharedArtCss(st);
+    const panelArt = renderPanelArtOverlay(st, false);
     const halfCard = `
       <div class="panel-frame">
+        ${panelArt}
         <div style="text-align:center;padding-bottom:3mm;margin-bottom:3.5mm;border-bottom:1.5px solid ${st.accentColor};z-index:1;">
           <div style="font-size:7.5pt;letter-spacing:0.2em;text-transform:uppercase;color:${st.accentColor};font-weight:700;">${escHtml(data.serviceTitle)}</div>
           <div style="font-family:${st.headingFont};font-size:14pt;font-weight:700;color:${st.primaryColor};margin:1mm 0;">${escHtml(data.churchName)}</div>
@@ -356,6 +613,7 @@ export function renderBulletinA4Html(data: BulletinData): string {
   .ord-detail { font-family: ${st.headingFont}; font-style: italic; font-size: 8pt; color: ${st.textColor}; padding-left: 2mm; }
   .ord-leader { font-size: 7.8pt; font-weight: 600; color: ${st.mutedColor}; text-align: right; white-space: nowrap; }
   .bullet-list { padding-left: 4mm; }
+  ${artCss}
 </style></head>
 <body>
   <section class="sheet">
@@ -367,6 +625,9 @@ export function renderBulletinA4Html(data: BulletinData): string {
 
   // FORMAT 3: A4 Landscape Tri-Fold Brochure (6 Panels across 2 sheets)
   if (formatId === 'a4-trifold') {
+    const artCss = getSharedArtCss(st);
+    const panelArt = renderPanelArtOverlay(st, false);
+    const coverArt = renderPanelArtOverlay(st, true);
     const mid = Math.ceil(data.orderRows.length / 2);
     const renderRowsSubset = (rows: FormattedProgramRow[]) =>
       rows
@@ -401,54 +662,61 @@ export function renderBulletinA4Html(data: BulletinData): string {
   .ord-leader { font-size: 7.5pt; color: ${st.mutedColor}; text-align: right; }
   .bullet-list { margin: 0; padding-left: 4mm; font-size: 8.4pt; line-height: 1.5; }
   .note-line { height: 7mm; border-bottom: 0.75px solid ${st.borderColor}; }
+  ${artCss}
 </style></head>
 <body>
   <!-- OUTSIDE SHEET: Left = Inside Flap (Announcements) | Center = Back Cover | Right = Front Cover -->
   <section class="sheet">
     <div class="tri-panel tri-panel--cut"><div class="panel-frame">
-      <div class="sec-heading">${escHtml(data.announcementsTitle)}</div>
-      <ul class="bullet-list">${announcementsHtml}</ul>
-      <div class="sec-heading" style="margin-top:auto;">Weekly Ministries</div>
-      <ul class="bullet-list">${scheduleHtml}</ul>
+      ${panelArt}
+      <div class="sec-heading" style="z-index:1;">${escHtml(data.announcementsTitle)}</div>
+      <ul class="bullet-list" style="z-index:1;">${announcementsHtml}</ul>
+      <div class="sec-heading" style="margin-top:auto;z-index:1;">Weekly Ministries</div>
+      <ul class="bullet-list" style="z-index:1;">${scheduleHtml}</ul>
     </div></div>
 
     <div class="tri-panel tri-panel--cut"><div class="panel-frame" style="justify-content:center;text-align:center;">
-      <div class="sec-heading" style="text-align:center;">${escHtml(data.backWelcomeHeading)}</div>
-      <p style="font-size:8.6pt;line-height:1.55;margin:2mm 0;">${escHtml(data.backWelcomeText)}</p>
-      <div style="margin-top:auto;padding-top:3mm;border-top:1px solid ${st.borderColor};font-size:8pt;color:${st.mutedColor};">
+      ${panelArt}
+      <div class="sec-heading" style="text-align:center;z-index:1;">${escHtml(data.backWelcomeHeading)}</div>
+      <p style="font-size:8.6pt;line-height:1.55;margin:2mm 0;z-index:1;">${escHtml(data.backWelcomeText)}</p>
+      <div style="margin-top:auto;padding-top:3mm;border-top:1px solid ${st.borderColor};font-size:8pt;color:${st.mutedColor};z-index:1;">
         <strong style="color:${st.primaryColor};">${escHtml(data.churchName)}</strong>
         ${contactHtml}
       </div>
     </div></div>
 
     <div class="tri-panel"><div class="panel-frame" style="align-items:center;justify-content:center;text-align:center;gap:4mm;">
-      <div style="font-size:24pt;color:${st.accentColor};">✝</div>
-      <div style="font-size:7.5pt;letter-spacing:0.18em;text-transform:uppercase;font-weight:700;color:${st.accentColor};background:${st.accentBg};padding:2px 10px;border-radius:999px;border:1px solid ${st.borderColor};">${escHtml(data.serviceTitle)}</div>
-      <div style="font-family:${st.headingFont};font-size:15pt;font-weight:700;color:${st.primaryColor};line-height:1.22;">${escHtml(data.churchName)}</div>
-      <div style="width:28mm;height:1.5px;background:${st.accentColor};"></div>
-      <div style="font-family:${st.headingFont};font-size:12pt;font-weight:700;color:${st.primaryColor};">${escHtml(data.sermonTitle)}</div>
-      <div style="font-size:8.5pt;color:${st.mutedColor};">${escHtml(data.preacher)}</div>
-      ${data.featuredVerse ? `<div style="font-family:${st.headingFont};font-style:italic;font-size:8.2pt;color:${st.mutedColor};background:${st.accentBg};padding:3mm;border-left:2px solid ${st.accentColor};border-radius:4px;">${escHtml(data.featuredVerse)}</div>` : ''}
-      <div style="margin-top:auto;width:100%;padding-top:2.5mm;border-top:1px solid ${st.borderColor};font-size:8.5pt;font-weight:600;color:${st.primaryColor};">${escHtml(data.serviceDate)} · ${escHtml(data.serviceTime)}</div>
+      ${coverArt}
+      <div style="font-size:24pt;color:${st.accentColor};z-index:1;">✝</div>
+      <div style="font-size:7.5pt;letter-spacing:0.18em;text-transform:uppercase;font-weight:700;color:${st.accentColor};background:${st.accentBg};padding:2px 10px;border-radius:999px;border:1px solid ${st.borderColor};z-index:1;">${escHtml(data.serviceTitle)}</div>
+      <div class="cover-church" style="font-family:${st.headingFont};font-size:15pt;font-weight:700;color:${st.primaryColor};line-height:1.22;z-index:1;">${escHtml(data.churchName)}</div>
+      <div style="width:28mm;height:1.5px;background:${st.accentColor};z-index:1;"></div>
+      <div class="cover-sermon" style="font-family:${st.headingFont};font-size:12pt;font-weight:700;color:${st.primaryColor};z-index:1;">${escHtml(data.sermonTitle)}</div>
+      <div style="font-size:8.5pt;color:${st.mutedColor};z-index:1;">${escHtml(data.preacher)}</div>
+      ${data.featuredVerse ? `<div style="font-family:${st.headingFont};font-style:italic;font-size:8.2pt;color:${st.mutedColor};background:${st.accentBg};padding:3mm;border-left:2px solid ${st.accentColor};border-radius:4px;z-index:1;">${escHtml(data.featuredVerse)}</div>` : ''}
+      <div style="margin-top:auto;width:100%;padding-top:2.5mm;border-top:1px solid ${st.borderColor};font-size:8.5pt;font-weight:600;color:${st.primaryColor};z-index:1;">${escHtml(data.serviceDate)} · ${escHtml(data.serviceTime)}</div>
     </div></div>
   </section>
 
   <!-- INSIDE SHEET: Left = Order Part 1 | Center = Order Part 2 | Right = Sermon Notes -->
   <section class="sheet">
     <div class="tri-panel tri-panel--cut"><div class="panel-frame">
-      <div class="sec-heading">Order of Worship</div>
-      <div class="ord-list">${renderRowsSubset(data.orderRows.slice(0, mid))}</div>
+      ${panelArt}
+      <div class="sec-heading" style="z-index:1;">Order of Worship</div>
+      <div class="ord-list" style="z-index:1;">${renderRowsSubset(data.orderRows.slice(0, mid))}</div>
     </div></div>
 
     <div class="tri-panel tri-panel--cut"><div class="panel-frame">
-      <div class="sec-heading">Order of Worship (Cont.)</div>
-      <div class="ord-list">${renderRowsSubset(data.orderRows.slice(mid))}</div>
+      ${panelArt}
+      <div class="sec-heading" style="z-index:1;">Order of Worship (Cont.)</div>
+      <div class="ord-list" style="z-index:1;">${renderRowsSubset(data.orderRows.slice(mid))}</div>
     </div></div>
 
     <div class="tri-panel"><div class="panel-frame">
-      <div class="sec-heading">Sermon Notes</div>
-      <div style="font-size:8.2pt;color:${st.mutedColor};font-style:italic;">${escHtml(data.sermonTitle)}${data.preacher ? ` · ${escHtml(data.preacher)}` : ''}</div>
-      ${Array.from({ length: 14 }).map(() => `<div class="note-line"></div>`).join('')}
+      ${panelArt}
+      <div class="sec-heading" style="z-index:1;">Sermon Notes</div>
+      <div style="font-size:8.2pt;color:${st.mutedColor};font-style:italic;z-index:1;">${escHtml(data.sermonTitle)}${data.preacher ? ` · ${escHtml(data.preacher)}` : ''}</div>
+      ${Array.from({ length: 14 }).map(() => `<div class="note-line" style="z-index:1;"></div>`).join('')}
     </div></div>
   </section>
 </body></html>`;
@@ -456,6 +724,8 @@ export function renderBulletinA4Html(data: BulletinData): string {
 
   // FORMAT 4: A4 Portrait Single-Page Full Bulletin (1 full page, zero folding/cutting)
   if (formatId === 'a4-single') {
+    const artCss = getSharedArtCss(st);
+    const panelArt = renderPanelArtOverlay(st, false);
     return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8" /><title>${escHtml(data.churchName)} — Sunday Worship Program</title>
 <style>
@@ -464,12 +734,12 @@ export function renderBulletinA4Html(data: BulletinData): string {
   html, body { margin: 0; padding: 0; background: #fff; font-family: ${st.bodyFont}; color: ${st.textColor}; }
   .sheet { width: 210mm; height: 297mm; padding: 13mm 14mm; background: ${st.paperBg}; display: flex; flex-direction: column; overflow: hidden; }
   .frame { flex: 1; border: 1.5px solid ${st.borderColor}; border-radius: 5px; padding: 9mm; display: flex; flex-direction: column; gap: 6mm; }
-  .hero { text-align: center; padding: 5mm 6mm; background: ${st.accentBg}; border: 1px solid ${st.borderColor}; border-radius: 5px; }
+  .hero { text-align: center; padding: 5mm 6mm; background: ${st.accentBg}; border: 1px solid ${st.borderColor}; border-radius: 5px; z-index: 1; }
   .hero-badge { font-size: 8.5pt; letter-spacing: 0.2em; text-transform: uppercase; font-weight: 700; color: ${st.accentColor}; }
   .hero-church { font-family: ${st.headingFont}; font-size: 20pt; font-weight: 700; color: ${st.primaryColor}; margin: 1.5mm 0; }
   .hero-meta { font-size: 9.5pt; color: ${st.mutedColor}; font-weight: 600; }
   .hero-verse { font-family: ${st.headingFont}; font-style: italic; font-size: 9.2pt; color: ${st.mutedColor}; margin-top: 2mm; }
-  .cols { flex: 1; display: grid; grid-template-columns: 1.15fr 0.85fr; gap: 7mm; min-height: 0; }
+  .cols { flex: 1; display: grid; grid-template-columns: 1.15fr 0.85fr; gap: 7mm; min-height: 0; z-index: 1; }
   .col { display: flex; flex-direction: column; gap: 4mm; }
   .sec-heading { font-family: ${st.headingFont}; font-size: 12.5pt; font-weight: 700; color: ${st.primaryColor}; padding-bottom: 2mm; border-bottom: 1.5px solid ${st.accentColor}; }
   .ord-list { display: flex; flex-direction: column; gap: 2.4mm; }
@@ -481,10 +751,12 @@ export function renderBulletinA4Html(data: BulletinData): string {
   .notes-block { margin-top: auto; }
   .notes-meta { font-size: 8.4pt; color: ${st.mutedColor}; font-style: italic; margin: 1.5mm 0 2mm; }
   .note-line { height: 7.5mm; border-bottom: 0.75px solid ${st.borderColor}; }
-  .footer { padding-top: 3mm; border-top: 1px solid ${st.borderColor}; text-align: center; font-size: 8.5pt; color: ${st.mutedColor}; }
+  .footer { padding-top: 3mm; border-top: 1px solid ${st.borderColor}; text-align: center; font-size: 8.5pt; color: ${st.mutedColor}; z-index: 1; }
+  ${artCss}
 </style></head>
 <body>
   <section class="sheet"><div class="frame">
+    ${panelArt}
     <div class="hero">
       <div class="hero-badge">✝ ${escHtml(data.serviceTitle)}</div>
       <div class="hero-church">${escHtml(data.churchName)}</div>
@@ -514,6 +786,9 @@ export function renderBulletinA4Html(data: BulletinData): string {
   }
 
   // FORMAT 1 (Default): A4 Landscape Bi-Fold Booklet (4 Folded Sides)
+  const artCss = getSharedArtCss(st);
+  const panelArt = renderPanelArtOverlay(st, false);
+  const coverArt = renderPanelArtOverlay(st, true);
 
   return `<!doctype html>
 <html lang="en">
@@ -744,6 +1019,7 @@ export function renderBulletinA4Html(data: BulletinData): string {
     text-align: center;
     z-index: 1;
   }
+  ${artCss}
 </style>
 </head>
 <body>
@@ -751,6 +1027,7 @@ export function renderBulletinA4Html(data: BulletinData): string {
   <section class="sheet">
     <div class="panel panel--left">
       <div class="panel-frame">
+        ${panelArt}
         <div class="back-welcome">
           <div class="sec-heading" style="margin-bottom:1.5mm;padding-bottom:1.5mm;">
             ${escHtml(data.backWelcomeHeading)}
@@ -773,6 +1050,7 @@ export function renderBulletinA4Html(data: BulletinData): string {
 
     <div class="panel panel--right">
       <div class="panel-frame">
+        ${coverArt}
         <div class="cover-center">
           <svg width="34" height="44" viewBox="0 0 34 44" fill="none" xmlns="http://www.w3.org/2000/svg">
             <rect x="14.5" y="2" width="5" height="40" rx="1.5" fill="${st.accentColor}"/>
@@ -803,7 +1081,8 @@ export function renderBulletinA4Html(data: BulletinData): string {
   <section class="sheet">
     <div class="panel panel--left">
       <div class="panel-frame">
-        <div class="sec-heading">
+        ${panelArt}
+        <div class="sec-heading" style="z-index:1;">
           <span>Order of Worship</span>
           <span class="sec-sub">${escHtml(data.serviceDate)}</span>
         </div>
@@ -813,7 +1092,8 @@ export function renderBulletinA4Html(data: BulletinData): string {
 
     <div class="panel panel--right">
       <div class="panel-frame">
-        <div class="sec-heading">
+        ${panelArt}
+        <div class="sec-heading" style="z-index:1;">
           <span>${escHtml(data.announcementsTitle)}</span>
           <span class="sec-sub">Church Life</span>
         </div>

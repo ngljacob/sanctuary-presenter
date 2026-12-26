@@ -218,10 +218,39 @@ export function loadPersistedPresentationState(): PresentationState {
     if (!raw) return fallback;
     const saved = JSON.parse(raw) as Partial<PresentationState>;
     if (!Array.isArray(saved.items) || saved.items.length === 0) return fallback;
-    const program =
+    const rawProgram =
       Array.isArray(saved.program) && saved.program.length > 0
         ? saved.program
         : fallback.program;
+
+    // One-time migration: insert "Responsive Reading" right after "Hymn 2" for existing saved programs
+    let program = rawProgram;
+    const RESPONSIVE_MIGRATION_KEY = 'sanctuary:migrated-responsive-reading-v1';
+    const hasResponsiveAlready = rawProgram.some(
+      (p) =>
+        p.id === 'prog-responsive-reading' ||
+        p.name.trim().toLowerCase() === 'responsive reading'
+    );
+    if (!hasResponsiveAlready && !window.localStorage.getItem(RESPONSIVE_MIGRATION_KEY)) {
+      const responsiveDefault = fallback.program.find((p) => p.id === 'prog-responsive-reading');
+      if (responsiveDefault) {
+        const hymn2Idx = rawProgram.findIndex(
+          (p) => p.id === 'prog-hymn-2' || p.name.trim().toLowerCase() === 'hymn 2'
+        );
+        if (hymn2Idx >= 0) {
+          program = [
+            ...rawProgram.slice(0, hymn2Idx + 1),
+            { ...responsiveDefault },
+            ...rawProgram.slice(hymn2Idx + 1),
+          ];
+        }
+      }
+      try {
+        window.localStorage.setItem(RESPONSIVE_MIGRATION_KEY, '1');
+      } catch {
+        // ignore storage quota errors
+      }
+    }
     const savedName =
       typeof saved.churchName === 'string' &&
       saved.churchName !== 'Grace Community Church'

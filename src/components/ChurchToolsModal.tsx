@@ -53,6 +53,7 @@ export const DEFAULT_SHORTCUTS: ShortcutPreferences = {
   covenant: 'V',
   openAlert: 'M',
   clearAlert: 'X',
+  mute: 'U',
 };
 
 interface ChurchToolsModalProps {
@@ -93,6 +94,7 @@ const SHORTCUT_FIELDS: Array<{
   { key: 'covenant', label: 'Church Covenant', desc: 'Open and go live with the Church Covenant reading' },
   { key: 'openAlert', label: 'Open Stage Alert', desc: 'Open private Monitor stage alert composer' },
   { key: 'clearAlert', label: 'Clear Stage Alert', desc: 'Dismiss private Monitor stage alert immediately' },
+  { key: 'mute', label: 'Mute / Unmute Audio', desc: 'Instantly mute or unmute video and music playback' },
 ];
 
 export const ChurchToolsModal: React.FC<ChurchToolsModalProps> = ({

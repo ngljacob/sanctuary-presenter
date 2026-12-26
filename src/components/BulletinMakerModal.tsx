@@ -67,7 +67,7 @@ export const BulletinMakerModal: React.FC<BulletinMakerModalProps> = ({
   }, [serviceDate]);
 
   const [formatId, setFormatId] = useState<BulletinFormatId>('a4-bifold');
-  const [styleId, setStyleId] = useState<BulletinStyleId>('sanctuary-gold');
+  const [styleId, setStyleId] = useState<BulletinStyleId>('floral-blush-garden');
   const [serviceTitle, setServiceTitle] = useState('Sunday Morning Worship');
   const [dateText, setDateText] = useState(defaultDateLabel);
   const [timeText, setTimeText] = useState('9:30 AM');

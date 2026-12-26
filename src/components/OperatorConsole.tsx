@@ -1336,6 +1336,9 @@ const PHONE_AUDIO_SINK_ID = '__phone_remote__';
       } else if (shortcuts.clearAlert && upperKey === shortcuts.clearAlert.toUpperCase()) {
         e.preventDefault();
         setStageAlert(null);
+      } else if (shortcuts.mute && upperKey === shortcuts.mute.toUpperCase()) {
+        e.preventDefault();
+        dispatch({ type: 'TOGGLE_MUTE' });
       }
     };
 
@@ -3244,7 +3247,7 @@ const PHONE_AUDIO_SINK_ID = '__phone_remote__';
                   {(selectedItem.type === 'media' ||
                     selectedItem.type === 'hymn' ||
                     selectedItem.type === 'choir' ||
-                    selectedItem.type === 'sermon' ||
+                    (selectedItem.type === 'sermon' && selectedItem.slides.length > 0) ||
                     selectedItem.type === 'welcome') && (
                     <div className="media-prep-bar">
                       {selectedItem.type === 'choir' ? (
@@ -3326,8 +3329,9 @@ const PHONE_AUDIO_SINK_ID = '__phone_remote__';
                             </div>
                           </div>
 
-                          {/* Box 2: TV Congregation Lyrics */}
-                          <div className="choir-prep-card choir-prep-card--tv">
+                          {/* Box 2: TV Congregation Lyrics (shown once slides exist; empty state uses the builder card below) */}
+                          {selectedItem.slides.length > 0 && (
+                            <div className="choir-prep-card choir-prep-card--tv">
                             <div className="choir-prep-card-head">
                               <Tv size={14} className="output-icon-tv" />
                               <span>
@@ -3438,6 +3442,7 @@ const PHONE_AUDIO_SINK_ID = '__phone_remote__';
                               )}
                             </div>
                           </div>
+                          )}
                         </div>
                       ) : selectedItem.type === 'sermon' || selectedItem.type === 'welcome' ? (
                         <>
@@ -4061,6 +4066,14 @@ const PHONE_AUDIO_SINK_ID = '__phone_remote__';
                         <button
                           type="button"
                           className="btn btn--primary"
+                          onClick={() => setSermonAssistantTargetItemId(selectedItem.id)}
+                        >
+                          <Sparkles size={14} />
+                          Sermon Outline Assistant
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn--secondary"
                           onClick={() =>
                             setPptTemplatesModal({
                               open: true,
@@ -5234,11 +5247,18 @@ const PHONE_AUDIO_SINK_ID = '__phone_remote__';
         <div className="bottom-group bottom-group--audio">
           <button
             type="button"
-            className={`icon-btn ${state.isMuted ? 'icon-btn--muted' : ''}`}
+            className={`btn btn--xs ${state.isMuted ? 'btn--danger' : 'btn--secondary'}`}
+            style={{ gap: 5, padding: '0 9px', height: 30, whiteSpace: 'nowrap' }}
             onClick={() => dispatch({ type: 'TOGGLE_MUTE' })}
-            title={state.isMuted ? 'Unmute laptop sound output' : 'Mute laptop sound output'}
+            title={
+              state.isMuted
+                ? `Unmute audio${shortcuts.enabled && shortcuts.mute ? ` (${shortcuts.mute})` : ''}`
+                : `Mute audio${shortcuts.enabled && shortcuts.mute ? ` (${shortcuts.mute})` : ''}`
+            }
           >
-            {state.isMuted ? <VolumeX size={16} /> : <Volume2 size={16} />}
+            {state.isMuted ? <VolumeX size={14} /> : <Volume2 size={14} />}
+            <span>{state.isMuted ? 'Muted' : 'Mute'}</span>
+            {shortcuts.enabled && shortcuts.mute && <kbd>{shortcuts.mute}</kbd>}
           </button>
           <input
             type="range"
