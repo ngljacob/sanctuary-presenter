@@ -688,6 +688,9 @@ const PHONE_AUDIO_SINK_ID = '__phone_remote__';
   // Keep a ref to latest Choir-live state for Phone Remote output routing commands
   const isLiveChoirRef = useRef(isLiveChoirItem);
   isLiveChoirRef.current = isLiveChoirItem;
+  const liveVideoProgressRef = useRef(liveVideoProgress);
+  liveVideoProgressRef.current = liveVideoProgress;
+  const handleLaunchCovenantRef = useRef<(action: 'live' | 'add' | 'edit') => void>(() => {});
 
   // Listen for Phone Remote status updates and live commands from connected phones
   useEffect(() => {
@@ -712,6 +715,19 @@ const PHONE_AUDIO_SINK_ID = '__phone_remote__';
         case 'TOGGLE_PLAY':
           dispatch({ type: 'TOGGLE_PLAY' });
           break;
+        case 'SEEK_RELATIVE': {
+          const cur = liveVideoProgressRef.current.current || 0;
+          const dur = liveVideoProgressRef.current.duration || 0;
+          const nextTime = Math.max(0, dur > 0 ? Math.min(dur, cur + cmd.deltaSeconds) : cur + cmd.deltaSeconds);
+          dispatch({ type: 'SEEK_VIDEO', time: nextTime });
+          break;
+        }
+        case 'TOGGLE_MUTE':
+          dispatch({ type: 'TOGGLE_MUTE' });
+          break;
+        case 'SET_VOLUME':
+          dispatch({ type: 'SET_VOLUME', volume: Math.max(0, Math.min(1, cmd.volume)) });
+          break;
         case 'TOGGLE_EMERGENCY':
           dispatch({ type: 'TOGGLE_EMERGENCY', emergency: cmd.emergency });
           break;
@@ -726,6 +742,41 @@ const PHONE_AUDIO_SINK_ID = '__phone_remote__';
           break;
         case 'TOGGLE_CHOIR_CLICKER':
           dispatch({ type: 'TOGGLE_CHOIR_CLICKER' });
+          break;
+        case 'TRIGGER_COVENANT':
+          handleLaunchCovenantRef.current('live');
+          break;
+        case 'TOGGLE_ANNOUNCEMENTS':
+          setAnnouncementLoop((prev) =>
+            prev.slides.length > 0 ? { ...prev, active: !prev.active } : prev
+          );
+          break;
+        case 'TOGGLE_COUNTDOWN':
+          setCountdown((prev) =>
+            prev.active
+              ? { ...prev, active: false, endsAt: null }
+              : {
+                  ...prev,
+                  active: true,
+                  endsAt: Date.now() + Math.max(60, prev.durationSeconds || 300) * 1000,
+                }
+          );
+          break;
+        case 'SEND_STAGE_ALERT': {
+          const txt = (cmd.text || '').trim();
+          if (txt) {
+            const durSec = typeof cmd.durationSeconds === 'number' ? cmd.durationSeconds : 5;
+            setStageAlert({
+              active: true,
+              text: txt,
+              durationSeconds: durSec,
+              expiresAt: durSec > 0 ? Date.now() + durSec * 1000 : null,
+            });
+          }
+          break;
+        }
+        case 'CLEAR_STAGE_ALERT':
+          setStageAlert(null);
           break;
         case 'SET_OUTPUT_ROUTE':
           if (cmd.route === 'tv') {
@@ -1493,6 +1544,7 @@ const PHONE_AUDIO_SINK_ID = '__phone_remote__';
       setInlineEditMode(true);
     }
   };
+  handleLaunchCovenantRef.current = handleLaunchCovenant;
 
   const handleExportServiceFile = async (): Promise<string | null> => {
     const bundle = {

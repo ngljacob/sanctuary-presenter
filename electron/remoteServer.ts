@@ -105,12 +105,20 @@ export type RemoteCommand =
   | { type: 'PREV_SLIDE' }
   | { type: 'NEXT_SERVICE_ITEM' }
   | { type: 'TOGGLE_PLAY' }
+  | { type: 'SEEK_RELATIVE'; deltaSeconds: number }
+  | { type: 'TOGGLE_MUTE' }
+  | { type: 'SET_VOLUME'; volume: number }
   | { type: 'TOGGLE_EMERGENCY'; emergency: 'black' | 'logo' | 'clear-text' }
   | { type: 'CLEAR_EMERGENCY' }
   | { type: 'GO_LIVE'; itemId: string; slideIndex: number }
   | { type: 'GO_LIVE_PROGRAM_PART'; partId: string }
   | { type: 'TOGGLE_CHOIR_CLICKER' }
-  | { type: 'SET_OUTPUT_ROUTE'; route: 'tv' | 'monitor' | 'both' };
+  | { type: 'SET_OUTPUT_ROUTE'; route: 'tv' | 'monitor' | 'both' }
+  | { type: 'TRIGGER_COVENANT' }
+  | { type: 'TOGGLE_ANNOUNCEMENTS' }
+  | { type: 'TOGGLE_COUNTDOWN' }
+  | { type: 'SEND_STAGE_ALERT'; text: string; durationSeconds?: number }
+  | { type: 'CLEAR_STAGE_ALERT' };
 
 export interface RemoteNetworkOption {
   interfaceName: string;

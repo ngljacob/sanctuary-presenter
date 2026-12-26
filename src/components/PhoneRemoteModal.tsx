@@ -62,12 +62,14 @@ export const PhoneRemoteModal: React.FC<PhoneRemoteModalProps> = ({
   const [copiedUrl, setCopiedUrl] = useState(false);
   const [fwBusy, setFwBusy] = useState(false);
   const [tunnelBusy, setTunnelBusy] = useState(false);
-  const [preferWebLink, setPreferWebLink] = useState(true);
+  const [modeTab, setModeTab] = useState<'offline' | 'internet'>(() =>
+    status?.tunnelStatus === 'active' ? 'internet' : 'offline'
+  );
   const [fwFeedback, setFwFeedback] = useState<{ ok: boolean; message: string } | null>(null);
 
   const isRunning = Boolean(status?.running);
   const hasPublicLink = Boolean(status?.publicUrl && status?.tunnelStatus === 'active');
-  const showingPublic = hasPublicLink && preferWebLink;
+  const showingPublic = modeTab === 'internet' && hasPublicLink;
   const displayUrl = showingPublic ? status?.publicUrl ?? null : status?.primaryUrl ?? null;
   const activeQr = showingPublic ? status?.publicQrDataUrl ?? null : status?.qrDataUrl ?? null;
 
@@ -91,7 +93,7 @@ export const PhoneRemoteModal: React.FC<PhoneRemoteModalProps> = ({
       if (hasPublicLink) {
         await onStopTunnel();
       } else {
-        setPreferWebLink(true);
+        setModeTab('internet');
         await onStartTunnel();
       }
     } finally {
@@ -128,12 +130,10 @@ export const PhoneRemoteModal: React.FC<PhoneRemoteModalProps> = ({
           <div>
             <h2 id="phone-remote-title" className="gallery-title">
               <Smartphone size={17} className="gallery-title-icon" />
-              Phone Remote Control
+              Phone Remote
             </h2>
             <p className="modal-subtitle">
-              Control slides, hymns, Choir clicker, Play/Pause, Black &amp; Logo from your phone via{' '}
-              <strong>USB Cable</strong>, <strong>Phone Hotspot</strong> (no Wi-Fi needed), or{' '}
-              <strong>Church Wi-Fi</strong>.
+              Pair the Sanctuary Remote mobile app or phone browser to control slides, audio, and stage alerts.
             </p>
           </div>
           <button type="button" className="icon-btn" onClick={onClose} aria-label="Close">
@@ -142,47 +142,61 @@ export const PhoneRemoteModal: React.FC<PhoneRemoteModalProps> = ({
         </div>
 
         <div className="modal-body phone-remote-body">
-          {/* Top Power & Status Bar */}
-          <div className={`phone-remote-status-bar ${isRunning ? 'is-on' : ''}`}>
-            <div className="phone-remote-status-info">
-              <Wifi size={16} />
-              <div>
-                <strong>
-                  {isRunning
-                    ? `Phone Remote Active · ${status?.connectedClients ?? 0} ${
-                        status?.connectedClients === 1 ? 'phone' : 'phones'
-                      } connected`
-                    : 'Phone Remote is Off'}
-                </strong>
-                <span>
-                  {isRunning
-                    ? 'Scan the QR code below with your phone camera, or plug in a USB cable and refresh.'
-                    : 'Turn on Phone Remote to generate a QR code and local link.'}
-                </span>
-              </div>
+          {/* Clean, Minimal Status Strip */}
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 10,
+              padding: '10px 12px',
+              borderRadius: 10,
+              border: '1px solid var(--border)',
+              background: 'var(--bg-elevated)',
+              flexWrap: 'wrap',
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
+              <span
+                style={{
+                  width: 9,
+                  height: 9,
+                  borderRadius: 999,
+                  background: isRunning ? '#22c55e' : 'var(--text-muted)',
+                  boxShadow: isRunning ? '0 0 8px rgba(34,197,94,0.55)' : 'none',
+                  flexShrink: 0,
+                }}
+              />
+              <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--text-primary)' }}>
+                {isRunning
+                  ? `Active · ${status?.connectedClients ?? 0} ${
+                      status?.connectedClients === 1 ? 'phone' : 'phones'
+                    } connected`
+                  : 'Remote Server Off'}
+              </span>
             </div>
 
-            <div className="phone-remote-status-actions">
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
               {isRunning && (
                 <button
                   type="button"
-                  className="btn btn--secondary btn--sm"
+                  className="btn btn--secondary btn--xs"
                   disabled={busy}
                   onClick={onRefresh}
                   title="Re-scan USB Tethering, Hotspot, and Wi-Fi connections"
                 >
-                  <RefreshCw size={13} />
-                  Refresh Network / USB
+                  <RefreshCw size={12} />
+                  Refresh
                 </button>
               )}
               <button
                 type="button"
-                className={`btn btn--sm ${isRunning ? 'btn--secondary' : 'btn--primary'}`}
+                className={`btn btn--xs ${isRunning ? 'btn--secondary' : 'btn--primary'}`}
                 disabled={busy}
                 onClick={isRunning ? onStop : onStart}
               >
-                <Power size={13} />
-                {busy ? 'Please wait...' : isRunning ? 'Turn Off' : 'Turn On Phone Remote'}
+                <Power size={12} />
+                {busy ? 'Please wait...' : isRunning ? 'Turn Off' : 'Turn On'}
               </button>
             </div>
           </div>
@@ -194,135 +208,114 @@ export const PhoneRemoteModal: React.FC<PhoneRemoteModalProps> = ({
           )}
 
           {isRunning && status && (
-            <>
-              {/* 1-Click Public HTTPS Web Link — Works on ANY Hotspot or Mobile Data (Zero Firewall!) */}
-              <div className="phone-remote-firewall-bar">
-                <div className="phone-remote-firewall-info">
-                  <Globe size={15} />
-                  <span>
-                    {hasPublicLink ? (
-                      <>
-                        <strong>Web Link Active (Hotspot &amp; Mobile Data Ready):</strong> Open{' '}
-                        <code>{status.publicUrl}</code> on any phone &amp; enter PIN{' '}
-                        <strong>{status.pin}</strong>.
-                      </>
-                    ) : (
-                      <>
-                        <strong>Hotspot not connecting?</strong> Create a secure{' '}
-                        <strong>Web Link (HTTPS)</strong> — works on any phone hotspot, 4G/5G
-                        mobile data, or Wi-Fi with zero firewall setup.
-                      </>
-                    )}
-                  </span>
-                </div>
-                <button
-                  type="button"
-                  className={`btn btn--xs ${hasPublicLink ? 'btn--secondary' : 'btn--primary'}`}
-                  disabled={tunnelBusy || status.tunnelStatus === 'starting'}
-                  onClick={() => void handleToggleTunnel()}
+            <div className="phone-remote-grid">
+              {/* Left: Clean QR Code + 4-Digit PIN */}
+              <div className="phone-remote-qr-box">
+                {activeQr ? (
+                  <img
+                    src={activeQr}
+                    alt="QR code to connect Sanctuary Phone Remote"
+                    className="phone-remote-qr-img"
+                  />
+                ) : (
+                  <div className="phone-remote-qr-placeholder">Generating QR...</div>
+                )}
+
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    width: '100%',
+                    gap: 6,
+                    marginTop: 4,
+                    padding: '6px 10px',
+                    borderRadius: 8,
+                    border: '1px solid var(--border)',
+                    background: 'var(--bg-elevated)',
+                  }}
                 >
-                  <Globe size={12} />
-                  {tunnelBusy || status.tunnelStatus === 'starting'
-                    ? 'Creating Link...'
-                    : hasPublicLink
-                      ? 'Turn Off Web Link'
-                      : 'Create Web Link'}
-                </button>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                    <KeyRound size={13} style={{ color: 'var(--accent)' }} />
+                    <span style={{ fontSize: 11, fontWeight: 600, color: 'var(--text-muted)' }}>
+                      PIN
+                    </span>
+                    <strong
+                      style={{
+                        fontSize: 15,
+                        letterSpacing: '0.18em',
+                        color: status.requirePin ? 'var(--text-primary)' : 'var(--text-muted)',
+                      }}
+                    >
+                      {status.requirePin ? status.pin : 'OFF'}
+                    </strong>
+                  </div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+                    <button
+                      type="button"
+                      className="btn btn--secondary btn--xs"
+                      onClick={() => onTogglePin(!status.requirePin)}
+                      title="Toggle PIN requirement"
+                    >
+                      {status.requirePin ? 'On' : 'Off'}
+                    </button>
+                    {status.requirePin && (
+                      <button
+                        type="button"
+                        className="icon-btn"
+                        onClick={onRegeneratePin}
+                        title="Generate new 4-digit PIN"
+                        aria-label="Regenerate PIN"
+                      >
+                        <RefreshCw size={12} />
+                      </button>
+                    )}
+                  </div>
+                </div>
               </div>
 
-              {status.tunnelError && (
-                <div className="phone-remote-fw-msg phone-remote-fw-msg--warn">
-                  {status.tunnelError}
-                </div>
-              )}
-
-              {/* Windows Firewall 1-Click Unblock Bar (for local offline IP connections) */}
-              {!hasPublicLink && (
-                <div className="phone-remote-firewall-bar">
-                  <div className="phone-remote-firewall-info">
-                    <ShieldCheck size={15} />
-                    <span>
-                      <strong>Using offline local IP without internet?</strong> Allow port{' '}
-                      {status.port} in Windows Firewall so your phone can reach this laptop locally.
-                    </span>
-                  </div>
+              {/* Right: Clean Connection Mode Switcher */}
+              <div className="phone-remote-details">
+                <div className="bible-version-segmented" role="tablist" style={{ width: '100%' }}>
                   <button
                     type="button"
-                    className="btn btn--secondary btn--xs"
-                    disabled={fwBusy}
-                    onClick={() => void handleAllowFirewall()}
+                    role="tab"
+                    aria-selected={modeTab === 'offline'}
+                    className={`bible-seg-btn ${modeTab === 'offline' ? 'active' : ''}`}
+                    style={{ flex: 1 }}
+                    onClick={() => setModeTab('offline')}
                   >
-                    <ShieldCheck size={12} />
-                    {fwBusy ? 'Allowing...' : 'Allow in Windows Firewall'}
+                    <Wifi size={12} style={{ marginRight: 5 }} />
+                    Offline (Local / USB)
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={modeTab === 'internet'}
+                    className={`bible-seg-btn ${modeTab === 'internet' ? 'active' : ''}`}
+                    style={{ flex: 1 }}
+                    onClick={() => setModeTab('internet')}
+                  >
+                    <Globe size={12} style={{ marginRight: 5 }} />
+                    Web Link (4G/5G)
                   </button>
                 </div>
-              )}
 
-              {fwFeedback && (
-                <div
-                  className={`phone-remote-fw-msg ${
-                    fwFeedback.ok ? 'phone-remote-fw-msg--ok' : 'phone-remote-fw-msg--warn'
-                  }`}
-                >
-                  {fwFeedback.message}
-                </div>
-              )}
-
-              <div className="phone-remote-grid">
-                {/* Left: Scannable QR Code */}
-                <div className="phone-remote-qr-box">
-                  {hasPublicLink && (
-                    <div className="bible-version-segmented" style={{ marginBottom: 6 }}>
-                      <button
-                        type="button"
-                        className={`bible-seg-btn ${preferWebLink ? 'active' : ''}`}
-                        onClick={() => setPreferWebLink(true)}
-                      >
-                        Web Link
-                      </button>
-                      <button
-                        type="button"
-                        className={`bible-seg-btn ${!preferWebLink ? 'active' : ''}`}
-                        onClick={() => setPreferWebLink(false)}
-                      >
-                        Local Offline
-                      </button>
-                    </div>
-                  )}
-                  {activeQr ? (
-                    <img
-                      src={activeQr}
-                      alt="QR code to open Sanctuary Phone Remote"
-                      className="phone-remote-qr-img"
-                    />
-                  ) : (
-                    <div className="phone-remote-qr-placeholder">Generating QR...</div>
-                  )}
-                  <span className="phone-remote-qr-caption">
-                    {showingPublic
-                      ? 'Works on any Hotspot, 4G/5G, or Wi-Fi · Add to Home Screen for app mode'
-                      : 'Point your phone camera here & tap the link'}
-                  </span>
-                </div>
-
-                {/* Right: Connection Adapter Selector, Direct Link, PIN security */}
-                <div className="phone-remote-details">
-                  {/* Detected Network Adapters (USB / Hotspot / Wi-Fi) */}
-                  {status.networks && status.networks.length > 0 && (
-                    <div className="phone-remote-section">
-                      <div className="field-label">
-                        Active Connection ({status.networks.length} detected — click to switch QR)
-                      </div>
-                      <div className="phone-remote-networks">
+                {modeTab === 'offline' ? (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                    <div className="phone-remote-field">
+                      <span className="field-label">
+                        Detected Connections ({status.networks.length})
+                      </span>
+                      <div className="phone-remote-net-chips">
                         {status.networks.map((net) => {
-                          const isSelected = status.selectedAddress === net.address;
+                          const isSelected = net.address === status.selectedAddress;
                           return (
                             <button
                               key={net.address}
                               type="button"
-                              className={`phone-remote-net-chip ${isSelected ? 'active' : ''}`}
+                              className={`phone-remote-net-chip ${isSelected ? 'is-active' : ''}`}
                               onClick={() => onSelectAddress(net.address)}
-                              title={`${net.interfaceName} (${net.url})`}
                             >
                               {net.kind === 'usb' ? (
                                 <Cable size={12} />
@@ -331,95 +324,111 @@ export const PhoneRemoteModal: React.FC<PhoneRemoteModalProps> = ({
                               ) : (
                                 <Wifi size={12} />
                               )}
-                              <span>{getNetworkKindLabel(net.kind)}</span>
-                              <code>{net.address}</code>
+                              <span>
+                                {getNetworkKindLabel(net.kind)} {net.address}
+                              </span>
                             </button>
                           );
                         })}
                       </div>
                     </div>
-                  )}
 
-                  <div className="phone-remote-section">
-                    <div className="field-label">Or open this address on your phone browser</div>
-                    <div className="phone-remote-url-row">
-                      <code className="phone-remote-url">
-                        {displayUrl ?? 'Connect USB, Hotspot, or Wi-Fi and click Refresh'}
-                      </code>
-                      <button
-                        type="button"
-                        className="btn btn--secondary btn--xs"
-                        onClick={() => void handleCopyUrl()}
-                      >
-                        {copiedUrl ? <Check size={12} /> : <Copy size={12} />}
-                        {copiedUrl ? 'Copied' : 'Copy'}
-                      </button>
-                    </div>
-                  </div>
-
-                  <div className="phone-remote-section phone-remote-pin-card">
-                    <div className="phone-remote-pin-head">
-                      <span className="phone-remote-pin-title">
-                        <KeyRound size={13} />
-                        Operator PIN Protection
-                      </span>
-                      <label className="scanner-mini-check">
-                        <input
-                          type="checkbox"
-                          checked={status.requirePin}
-                          onChange={(e) => onTogglePin(e.target.checked)}
-                        />
-                        Require PIN
-                      </label>
-                    </div>
-
-                    {status.requirePin ? (
-                      <div className="phone-remote-pin-row">
-                        <span className="phone-remote-pin-digits">{status.pin}</span>
+                    <div className="phone-remote-field">
+                      <span className="field-label">Local Address</span>
+                      <div className="phone-remote-url-row">
+                        <code className="phone-remote-url">{displayUrl ?? 'Not detected'}</code>
                         <button
                           type="button"
                           className="btn btn--secondary btn--xs"
-                          onClick={onRegeneratePin}
-                          title="Generate a new 4-digit PIN (disconnects previous phones)"
+                          onClick={() => void handleCopyUrl()}
+                          disabled={!displayUrl}
                         >
-                          <RefreshCw size={12} />
-                          New PIN
+                          {copiedUrl ? <Check size={12} /> : <Copy size={12} />}
+                          {copiedUrl ? 'Copied' : 'Copy'}
                         </button>
                       </div>
-                    ) : (
-                      <div className="phone-remote-alt-urls">
-                        Anyone connected to this link can control Sanctuary without a PIN.
+                    </div>
+
+                    <div
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: 8,
+                        paddingTop: 4,
+                        borderTop: '1px solid var(--border)',
+                      }}
+                    >
+                      <span style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
+                        First time on Hotspot or Wi-Fi?
+                      </span>
+                      <button
+                        type="button"
+                        className="btn btn--secondary btn--xs"
+                        disabled={fwBusy}
+                        onClick={() => void handleAllowFirewall()}
+                      >
+                        <ShieldCheck size={12} />
+                        {fwBusy ? 'Allowing...' : 'Allow Firewall'}
+                      </button>
+                    </div>
+
+                    {fwFeedback && (
+                      <div
+                        className={`phone-remote-fw-msg ${
+                          fwFeedback.ok ? 'phone-remote-fw-msg--ok' : 'phone-remote-fw-msg--warn'
+                        }`}
+                      >
+                        {fwFeedback.message}
                       </div>
                     )}
-                    <div className="phone-remote-alt-urls">
-                      Scanning the QR code fills the PIN automatically in one tap.
-                    </div>
                   </div>
+                ) : (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                    <p style={{ margin: 0, fontSize: 12, color: 'var(--text-muted)', lineHeight: 1.5 }}>
+                      Connect over any 4G/5G mobile data, hotspot, or separate Wi-Fi with zero firewall setup.
+                    </p>
 
-                  <div className="phone-remote-tips">
-                    <strong>Ways to Connect (With or Without Wi-Fi):</strong>
-                    <ul>
-                      <li>
-                        <strong>USB Cable (Zero Wi-Fi):</strong> Plug phone into laptop with a USB
-                        cable &rarr; turn on <strong>USB Tethering</strong> on your phone &rarr;
-                        click <strong>Refresh Network / USB</strong> &rarr; scan QR.
-                      </li>
-                      <li>
-                        <strong>Phone Hotspot (No Church Wi-Fi, No Mobile Data needed):</strong> Turn
-                        on Phone Hotspot (mobile data can be OFF) &rarr; connect laptop to it &rarr;
-                        click <strong>Refresh Network / USB</strong> &rarr; scan QR.
-                      </li>
-                      <li>
-                        <strong>Church Wi-Fi:</strong> Connect both to the same Wi-Fi. If still
-                        blocked after allowing Windows Firewall, your church router has device
-                        isolation &mdash; use <strong>Hotspot</strong> or <strong>USB Cable</strong>{' '}
-                        instead.
-                      </li>
-                    </ul>
+                    <button
+                      type="button"
+                      className={`btn btn--sm ${hasPublicLink ? 'btn--secondary' : 'btn--primary'}`}
+                      disabled={tunnelBusy || status.tunnelStatus === 'starting'}
+                      onClick={() => void handleToggleTunnel()}
+                    >
+                      <Globe size={13} />
+                      {tunnelBusy || status.tunnelStatus === 'starting'
+                        ? 'Creating Web Link...'
+                        : hasPublicLink
+                          ? 'Turn Off Web Link'
+                          : 'Create Web Link'}
+                    </button>
+
+                    {hasPublicLink && status.publicUrl && (
+                      <div className="phone-remote-field">
+                        <span className="field-label">Active HTTPS Link</span>
+                        <div className="phone-remote-url-row">
+                          <code className="phone-remote-url">{status.publicUrl}</code>
+                          <button
+                            type="button"
+                            className="btn btn--secondary btn--xs"
+                            onClick={() => void handleCopyUrl()}
+                          >
+                            {copiedUrl ? <Check size={12} /> : <Copy size={12} />}
+                            {copiedUrl ? 'Copied' : 'Copy'}
+                          </button>
+                        </div>
+                      </div>
+                    )}
+
+                    {status.tunnelError && (
+                      <div className="phone-remote-fw-msg phone-remote-fw-msg--warn">
+                        {status.tunnelError}
+                      </div>
+                    )}
                   </div>
-                </div>
+                )}
               </div>
-            </>
+            </div>
           )}
         </div>
 
