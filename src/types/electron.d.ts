@@ -73,6 +73,16 @@ export interface SanctuaryElectronAPI {
     fileName: string;
     jsonText: string;
   } | null>;
+  exportBulletinPdf: (
+    htmlContent: string,
+    suggestedName: string,
+    landscape?: boolean
+  ) => Promise<string | null>;
+  exportBulletinCanvaSvg: (
+    outsideSvg: string,
+    insideSvg: string,
+    baseName: string
+  ) => Promise<string | null>;
   syncState: (snapshot: LiveOutputSnapshot) => void;
   getState: () => Promise<LiveOutputSnapshot | null>;
   getRemoteStatus: () => Promise<RemoteServerStatus | null>;

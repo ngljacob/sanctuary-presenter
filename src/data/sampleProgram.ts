@@ -7,13 +7,14 @@ import { ProgramPart } from '../types/presentation';
  * 3. Opening Prayer (holding words)
  * 4. Hymn 1 (separate file #1)
  * 5. Hymn 2 (separate file #2)
- * 6. Pastoral Prayer (holding words)
- * 7. Choir (TV: lyrics only · Desktop Monitor: choir video with notes)
- * 8. Message
- * 9. Offertory Prayer (holding words)
- * 10. Offering (holding words)
- * 11. Praise God (song)
- * 12. Closing Prayer (holding words)
+ * 6. Responsive Reading (holding words or linked reading slides)
+ * 7. Pastoral Prayer (holding words)
+ * 8. Choir (TV: lyrics only · Desktop Monitor: choir video with notes)
+ * 9. Message
+ * 10. Offertory Prayer (holding words)
+ * 11. Offering (holding words)
+ * 12. Praise God (song)
+ * 13. Closing Prayer (holding words)
  */
 export const INITIAL_CHURCH_PROGRAM: ProgramPart[] = [
   {
@@ -65,6 +66,16 @@ export const INITIAL_CHURCH_PROGRAM: ProgramPart[] = [
     fallbackHeading: 'Hymn 2',
     fallbackSubtext: 'Attach second hymn file (lyrics or video).',
     stageNotes: 'Second congregational hymn.',
+  },
+  {
+    id: 'prog-responsive-reading',
+    name: 'Responsive Reading',
+    leader: 'Leader & Congregation',
+    linkedItemId: null,
+    preferredMode: 'same',
+    fallbackHeading: 'Responsive Reading',
+    fallbackSubtext: 'Leader & Congregation',
+    stageNotes: 'Display responsive reading scripture or holding card after Hymn 2.',
   },
   {
     id: 'prog-pastoral-prayer',

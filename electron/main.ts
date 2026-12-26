@@ -809,6 +809,79 @@ Rules:
     const jsonText = fs.readFileSync(filePath, 'utf8');
     return { filePath, fileName: path.basename(filePath), jsonText };
   });
+
+  ipcMain.handle(
+    'sanctuary:export-bulletin-pdf',
+    async (_event, htmlContent: string, suggestedName: string, landscape = true) => {
+      const win = operatorWindow ?? BrowserWindow.getFocusedWindow();
+      const safeName = (suggestedName || 'Church-Program.pdf')
+        .replace(/[<>:"/\\|?*]+/g, '-')
+        .trim();
+      const saveOpts: Electron.SaveDialogOptions = {
+        title: `Export A4 ${landscape ? 'Landscape' : 'Portrait'} Church Program (PDF)`,
+        defaultPath: safeName.endsWith('.pdf') ? safeName : `${safeName}.pdf`,
+        filters: [{ name: 'PDF Document (Print & Canva)', extensions: ['pdf'] }],
+      };
+      const result = win
+        ? await dialog.showSaveDialog(win, saveOpts)
+        : await dialog.showSaveDialog(saveOpts);
+      if (result.canceled || !result.filePath) return null;
+
+      const printWin = new BrowserWindow({
+        show: false,
+        width: landscape ? 1122 : 794,
+        height: landscape ? 794 : 1122,
+        webPreferences: {
+          sandbox: true,
+          contextIsolation: true,
+        },
+      });
+      try {
+        await printWin.loadURL(
+          `data:text/html;charset=utf-8,${encodeURIComponent(htmlContent)}`
+        );
+        const pdfBuffer = await printWin.webContents.printToPDF({
+          landscape: Boolean(landscape),
+          pageSize: 'A4',
+          printBackground: true,
+          margins: { top: 0, bottom: 0, left: 0, right: 0 },
+        });
+        fs.writeFileSync(result.filePath, pdfBuffer);
+        return result.filePath;
+      } finally {
+        if (!printWin.isDestroyed()) printWin.destroy();
+      }
+    }
+  );
+
+  ipcMain.handle(
+    'sanctuary:export-bulletin-canva-svg',
+    async (_event, outsideSvg: string, insideSvg: string, baseName: string) => {
+      const win = operatorWindow ?? BrowserWindow.getFocusedWindow();
+      const safeBase = (baseName || 'Church-Program')
+        .replace(/[<>:"/\\|?*]+/g, '-')
+        .replace(/\.svg$/i, '')
+        .trim();
+      const saveOpts: Electron.SaveDialogOptions = {
+        title: 'Save Canva-Editable SVG Sheets (Outside + Inside)',
+        defaultPath: `${safeBase}-Outside-Cover.svg`,
+        filters: [{ name: 'Canva Vector SVG', extensions: ['svg'] }],
+      };
+      const result = win
+        ? await dialog.showSaveDialog(win, saveOpts)
+        : await dialog.showSaveDialog(saveOpts);
+      if (result.canceled || !result.filePath) return null;
+
+      const outPath = result.filePath;
+      const dir = path.dirname(outPath);
+      const baseNoExt = path.basename(outPath, path.extname(outPath)).replace(/-Outside-Cover$/i, '');
+      const outsidePath = path.join(dir, `${baseNoExt}-Outside-Cover.svg`);
+      const insidePath = path.join(dir, `${baseNoExt}-Inside-Program.svg`);
+      fs.writeFileSync(outsidePath, outsideSvg, 'utf8');
+      fs.writeFileSync(insidePath, insideSvg, 'utf8');
+      return `${path.basename(outsidePath)} & ${path.basename(insidePath)}`;
+    }
+  );
 }
 
 app.whenReady().then(() => {

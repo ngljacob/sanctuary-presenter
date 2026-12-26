@@ -4,6 +4,7 @@ import {
   GripVertical,
   Pencil,
   Plus,
+  Printer,
   Trash2,
   Type,
   X,
@@ -21,6 +22,7 @@ interface ProgramSidebarProps {
   onEditPart: (part: ProgramPart) => void;
   onRemovePart: (partId: string) => void;
   onAddPart: () => void;
+  onOpenBulletinMaker: () => void;
   onMovePart: (fromIndex: number, toIndex: number) => void;
   onCloseSidebar: () => void;
 }
@@ -35,6 +37,7 @@ export const ProgramSidebar: React.FC<ProgramSidebarProps> = ({
   onEditPart,
   onRemovePart,
   onAddPart,
+  onOpenBulletinMaker,
   onMovePart,
   onCloseSidebar,
 }) => {
@@ -175,7 +178,7 @@ export const ProgramSidebar: React.FC<ProgramSidebarProps> = ({
         })}
       </div>
 
-      <div className="service-footer">
+      <div className="service-footer" style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
         <button
           type="button"
           className="btn btn--secondary btn--full"
@@ -183,6 +186,15 @@ export const ProgramSidebar: React.FC<ProgramSidebarProps> = ({
         >
           <Plus size={15} />
           Add Program Part
+        </button>
+        <button
+          type="button"
+          className="btn btn--primary btn--full"
+          onClick={onOpenBulletinMaker}
+          title="Generate a creative 4-side folded A4 landscape Church Program (PDF & Canva SVG)"
+        >
+          <Printer size={14} />
+          Program / Bulletin Maker
         </button>
       </div>
     </aside>

@@ -220,6 +220,7 @@ describe('presentationReducer (Stage 1 core behavior)', () => {
       'Opening Prayer',
       'Hymn 1',
       'Hymn 2',
+      'Responsive Reading',
       'Pastoral Prayer',
       'Choir',
       'Message',

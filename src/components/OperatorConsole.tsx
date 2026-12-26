@@ -46,6 +46,8 @@ import {
   buildChurchCovenantServiceItem,
   CHURCH_COVENANT_ITEM_ID,
 } from '../data/churchCovenant';
+import { BulletinMakerModal } from './BulletinMakerModal';
+import { SermonAssistantModal } from './SermonAssistantModal';
 import {
   BIBLE_BOOKS_META,
   BibleVersionId,
@@ -353,6 +355,8 @@ export const OperatorConsole: React.FC = () => {
   const [hymnRepeatChorus, setHymnRepeatChorus] = useState(true);
   const [inlineEditMode, setInlineEditMode] = useState(false);
   const [aiScannerTargetItemId, setAiScannerTargetItemId] = useState<string | null>(null);
+  const [sermonAssistantTargetItemId, setSermonAssistantTargetItemId] = useState<string | null>(null);
+  const [showBulletinMaker, setShowBulletinMaker] = useState(false);
   const [showChoirCueScrubber, setShowChoirCueScrubber] = useState(false);
   const [liveVideoProgress, setLiveVideoProgress] = useState<{ current: number; duration: number }>({
     current: 0,
@@ -2673,6 +2677,7 @@ const PHONE_AUDIO_SINK_ID = '__phone_remote__';
               onEditPart={(part) => setProgramModalState({ open: true, part })}
               onRemovePart={(partId) => dispatch({ type: 'REMOVE_PROGRAM_PART', partId })}
               onAddPart={() => setProgramModalState({ open: true, part: null })}
+              onOpenBulletinMaker={() => setShowBulletinMaker(true)}
               onMovePart={(fromIndex, toIndex) =>
                 dispatch({ type: 'MOVE_PROGRAM_PART', fromIndex, toIndex })
               }
@@ -3457,9 +3462,20 @@ const PHONE_AUDIO_SINK_ID = '__phone_remote__';
                             </span>
                           </div>
                           <div className="media-prep-actions">
+                            {selectedItem.type === 'sermon' && (
+                              <button
+                                type="button"
+                                className="btn btn--primary btn--sm"
+                                onClick={() => setSermonAssistantTargetItemId(selectedItem.id)}
+                                title="Paste a bulleted outline or scan a photo of sermon notes offline to generate a creative PPT with suggested picture spots"
+                              >
+                                <Sparkles size={13} />
+                                Sermon Outline Assistant
+                              </button>
+                            )}
                             <button
                               type="button"
-                              className="btn btn--primary btn--sm"
+                              className="btn btn--secondary btn--sm"
                               onClick={() =>
                                 setPptTemplatesModal({
                                   open: true,
@@ -5595,6 +5611,46 @@ const PHONE_AUDIO_SINK_ID = '__phone_remote__';
             }
           }}
           onClose={() => setChurchToolsModal((prev) => ({ ...prev, open: false }))}
+        />
+      )}
+
+      {sermonAssistantTargetItemId && (() => {
+        const target = state.items.find((i) => i.id === sermonAssistantTargetItemId);
+        if (!target) return null;
+        return (
+          <SermonAssistantModal
+            churchName={state.churchName}
+            onApplyDeck={(generatedTitle, slides, goLive) => {
+              const patch: Partial<ServiceItem> = {
+                title: `Message: ${generatedTitle}`,
+                subtitle: `${slides.length} creative slides · Offline Outline Assistant`,
+                slides,
+              };
+              dispatch({
+                type: 'UPDATE_ITEM',
+                itemId: target.id,
+                patch,
+              });
+              setChurchLibrary(recordItemInLibrary({ ...target, ...patch }));
+              if (goLive) {
+                dispatch({ type: 'GO_LIVE', itemId: target.id, slideIndex: 0 });
+              } else {
+                dispatch({ type: 'PREVIEW_SLIDE', itemId: target.id, slideIndex: 0 });
+              }
+            }}
+            onClose={() => setSermonAssistantTargetItemId(null)}
+          />
+        );
+      })()}
+
+      {showBulletinMaker && (
+        <BulletinMakerModal
+          churchName={state.churchName}
+          serviceDate={state.activeServiceDate ?? undefined}
+          program={state.program}
+          items={state.items}
+          announcements={announcementLoop.slides}
+          onClose={() => setShowBulletinMaker(false)}
         />
       )}
 

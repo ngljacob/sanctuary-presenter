@@ -553,6 +553,48 @@ export const sanctuaryBridge = {
     return { ok: false, message: 'Requires the Sanctuary Electron desktop app.' };
   },
 
+  async exportBulletinPdf(
+    htmlContent: string,
+    suggestedName: string,
+    landscape = true
+  ): Promise<string | null> {
+    if (window.sanctuaryAPI) {
+      return window.sanctuaryAPI.exportBulletinPdf(htmlContent, suggestedName, landscape);
+    }
+    const win = window.open('', '_blank', landscape ? 'width=1122,height=794' : 'width=794,height=1122');
+    if (win) {
+      win.document.open();
+      win.document.write(htmlContent);
+      win.document.close();
+      win.focus();
+      win.print();
+      return suggestedName;
+    }
+    return null;
+  },
+
+  async exportBulletinCanvaSvg(
+    outsideSvg: string,
+    insideSvg: string,
+    baseName: string
+  ): Promise<string | null> {
+    if (window.sanctuaryAPI) {
+      return window.sanctuaryAPI.exportBulletinCanvaSvg(outsideSvg, insideSvg, baseName);
+    }
+    const triggerDownload = (content: string, fileName: string) => {
+      const blob = new Blob([content], { type: 'image/svg+xml;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = fileName;
+      a.click();
+      URL.revokeObjectURL(url);
+    };
+    triggerDownload(outsideSvg, `${baseName}-Outside-Cover.svg`);
+    triggerDownload(insideSvg, `${baseName}-Inside-Program.svg`);
+    return `${baseName}-Outside-Cover.svg & ${baseName}-Inside-Program.svg`;
+  },
+
   syncRemoteState(payload: RemoteStatePayload): void {
     if (window.sanctuaryAPI) {
       window.sanctuaryAPI.syncRemoteState(payload);

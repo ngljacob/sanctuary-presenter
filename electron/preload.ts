@@ -87,6 +87,18 @@ const sanctuaryAPI = {
     fileName: string;
     jsonText: string;
   } | null> => ipcRenderer.invoke('sanctuary:import-service-file'),
+  exportBulletinPdf: (
+    htmlContent: string,
+    suggestedName: string,
+    landscape = true
+  ): Promise<string | null> =>
+    ipcRenderer.invoke('sanctuary:export-bulletin-pdf', htmlContent, suggestedName, landscape),
+  exportBulletinCanvaSvg: (
+    outsideSvg: string,
+    insideSvg: string,
+    baseName: string
+  ): Promise<string | null> =>
+    ipcRenderer.invoke('sanctuary:export-bulletin-canva-svg', outsideSvg, insideSvg, baseName),
   syncState: (snapshot: unknown): void => {
     ipcRenderer.send('sanctuary:sync-state', snapshot);
   },
