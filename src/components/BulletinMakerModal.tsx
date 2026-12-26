@@ -247,8 +247,19 @@ export const BulletinMakerModal: React.FC<BulletinMakerModalProps> = ({
             </div>
 
             <div className="field">
-              <span className="field-label">Bulletin Design Style</span>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 }}>
+              <span className="field-label">
+                Bulletin Design Style ({BULLETIN_STYLES.length} Creative Canva-Inspired Themes)
+              </span>
+              <div
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns: '1fr 1fr',
+                  gap: 6,
+                  maxHeight: 205,
+                  overflowY: 'auto',
+                  paddingRight: 2,
+                }}
+              >
                 {BULLETIN_STYLES.map((st) => (
                   <button
                     key={st.id}
@@ -260,10 +271,10 @@ export const BulletinMakerModal: React.FC<BulletinMakerModalProps> = ({
                   >
                     <span
                       style={{
-                        width: 12,
-                        height: 12,
-                        borderRadius: 3,
-                        background: st.accentColor,
+                        width: 14,
+                        height: 14,
+                        borderRadius: 4,
+                        background: `linear-gradient(135deg, ${st.paperBg} 0%, ${st.accentColor} 65%, ${st.secondaryArtColor} 100%)`,
                         border: `1.5px solid ${st.borderColor}`,
                         flexShrink: 0,
                       }}

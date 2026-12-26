@@ -8,7 +8,15 @@ export type BulletinStyleId =
   | 'pastel-lavender-bloom'
   | 'grace-monochrome'
   | 'ochre-parchment'
-  | 'sanctuary-gold';
+  | 'sanctuary-gold'
+  | 'stained-glass-cathedral'
+  | 'olive-sage-botanical'
+  | 'royal-navy-gold'
+  | 'sunburst-morning-joy'
+  | 'easter-spring-lilies'
+  | 'christmas-holly-crimson'
+  | 'terracotta-boho-arch'
+  | 'teal-still-waters';
 
 export type BulletinArtMotif =
   | 'floral-bouquet'
@@ -18,7 +26,15 @@ export type BulletinArtMotif =
   | 'lavender-wildflower'
   | 'grace-cross'
   | 'ochre-paper'
-  | 'gold-ornament';
+  | 'gold-ornament'
+  | 'stained-glass'
+  | 'olive-arch'
+  | 'navy-stars'
+  | 'sunburst-rays'
+  | 'easter-lilies'
+  | 'christmas-holly'
+  | 'boho-arch'
+  | 'still-waters';
 
 export type BulletinFormatId =
   | 'a4-bifold'
@@ -222,6 +238,135 @@ export const BULLETIN_STYLES: BulletinStylePreset[] = [
     mutedColor: '#6f6253',
     borderColor: '#d4b46a',
     headingFont: 'Georgia, "Times New Roman", serif',
+    bodyFont: '"Segoe UI", Inter, sans-serif',
+  },
+  {
+    id: 'stained-glass-cathedral',
+    name: 'Stained Glass Prism',
+    description: 'Pastel geometric stained-glass light shards refracting from top corners',
+    artMotif: 'stained-glass',
+    paperBg: '#fcfaf7',
+    accentBg: '#f2eef8',
+    primaryColor: '#2b2448',
+    accentColor: '#7c5cbf',
+    secondaryArtColor: '#e08dac',
+    textColor: '#2a2638',
+    mutedColor: '#635c7a',
+    borderColor: '#b8a8dc',
+    headingFont: 'Georgia, "Palatino Linotype", serif',
+    bodyFont: '"Segoe UI", Inter, sans-serif',
+  },
+  {
+    id: 'olive-sage-botanical',
+    name: 'Olive & Sage Wreath',
+    description: 'Soft sage-oat paper with hand-drawn olive branches & botanical arch',
+    artMotif: 'olive-arch',
+    paperBg: '#f6f8f3',
+    accentBg: '#e8efe2',
+    primaryColor: '#263d2b',
+    accentColor: '#4f7354',
+    secondaryArtColor: '#9ab08e',
+    textColor: '#253328',
+    mutedColor: '#5c6e5f',
+    borderColor: '#a8bfa0',
+    headingFont: 'Georgia, "Palatino Linotype", serif',
+    bodyFont: '"Segoe UI", Inter, sans-serif',
+  },
+  {
+    id: 'royal-navy-gold',
+    name: 'Royal Navy Starlight',
+    description: 'Deep midnight navy with twinkling gold stars, horizon rays & gold frame',
+    artMotif: 'navy-stars',
+    isDark: true,
+    paperBg: '#121c33',
+    accentBg: 'rgba(224, 185, 110, 0.13)',
+    primaryColor: '#f7e5be',
+    accentColor: '#e2b857',
+    secondaryArtColor: '#7aa2e3',
+    textColor: '#f1f5f9',
+    mutedColor: '#b8c4db',
+    borderColor: '#d4af5a',
+    headingFont: 'Georgia, "Times New Roman", serif',
+    bodyFont: '"Segoe UI", Inter, sans-serif',
+  },
+  {
+    id: 'sunburst-morning-joy',
+    name: 'Morning Sunburst',
+    description: 'Radiant golden sunrise rays from the top arch on warm honey cream',
+    artMotif: 'sunburst-rays',
+    paperBg: '#fffbf0',
+    accentBg: '#fef0cc',
+    primaryColor: '#5c3310',
+    accentColor: '#d98218',
+    secondaryArtColor: '#f6c25b',
+    textColor: '#3d2814',
+    mutedColor: '#7d5f42',
+    borderColor: '#eab866',
+    headingFont: 'Georgia, "Palatino Linotype", serif',
+    bodyFont: '"Segoe UI", Inter, sans-serif',
+  },
+  {
+    id: 'easter-spring-lilies',
+    name: 'Easter Lilies & Dawn',
+    description: 'Blooming white & gold Easter lilies with radiant resurrection sunrise',
+    artMotif: 'easter-lilies',
+    paperBg: '#fffdf8',
+    accentBg: '#f9f1e4',
+    primaryColor: '#4a2b4f',
+    accentColor: '#c28b2c',
+    secondaryArtColor: '#6f9674',
+    textColor: '#332438',
+    mutedColor: '#6f5c75',
+    borderColor: '#dfc07c',
+    headingFont: 'Georgia, "Palatino Linotype", serif',
+    bodyFont: '"Segoe UI", Inter, sans-serif',
+  },
+  {
+    id: 'christmas-holly-crimson',
+    name: 'Christmas Holly & Star',
+    description: 'Festive holly leaves, scarlet berries & Bethlehem star in gold & crimson',
+    artMotif: 'christmas-holly',
+    paperBg: '#fffaf5',
+    accentBg: '#f9e6e8',
+    primaryColor: '#7c1826',
+    accentColor: '#b88628',
+    secondaryArtColor: '#2d6a4f',
+    textColor: '#33171b',
+    mutedColor: '#754e54',
+    borderColor: '#d4a64a',
+    headingFont: 'Georgia, "Times New Roman", serif',
+    bodyFont: '"Segoe UI", Inter, sans-serif',
+  },
+  {
+    id: 'terracotta-boho-arch',
+    name: 'Terracotta Boho Arch',
+    description: 'Modern Canva earthy terracotta & sand arches with warm minimalist sun',
+    artMotif: 'boho-arch',
+    paperBg: '#fbf5ef',
+    accentBg: '#f3e2d3',
+    primaryColor: '#7a3520',
+    accentColor: '#c45d3a',
+    secondaryArtColor: '#dfb08a',
+    textColor: '#3e241b',
+    mutedColor: '#7b584b',
+    borderColor: '#d89b78',
+    headingFont: '"Segoe UI", Georgia, serif',
+    bodyFont: '"Segoe UI", Inter, sans-serif',
+  },
+  {
+    id: 'teal-still-waters',
+    name: 'Still Waters & Dove',
+    description: 'Calming seafoam-teal watercolor waves & peaceful dove accent',
+    artMotif: 'still-waters',
+    paperBg: '#f4fafb',
+    accentBg: '#e1f2f5',
+    primaryColor: '#124652',
+    accentColor: '#1d7a8c',
+    secondaryArtColor: '#7ec4cf',
+    textColor: '#183740',
+    mutedColor: '#4c717a',
+    borderColor: '#88c5d0',
+    headingFont: 'Georgia, "Palatino Linotype", serif',
     bodyFont: '"Segoe UI", Inter, sans-serif',
   },
 ];
@@ -484,6 +629,134 @@ function renderPanelArtOverlay(st: BulletinStylePreset, isCover = false): string
     return `<div class="art-ochre-band"></div>`;
   }
 
+  if (st.artMotif === 'stained-glass') {
+    return `
+      <div class="art-full-overlay">
+        <svg viewBox="0 0 300 420" preserveAspectRatio="none" width="100%" height="100%" xmlns="http://www.w3.org/2000/svg">
+          <polygon points="0,0 110,0 45,95 0,68" fill="#c4b5fd" opacity="0.28"/>
+          <polygon points="110,0 175,0 105,60 45,95" fill="#fbcfe8" opacity="0.26"/>
+          <polygon points="300,0 195,0 245,88 300,62" fill="#93c5fd" opacity="0.26"/>
+          <polygon points="300,62 245,88 300,135" fill="#fde68a" opacity="0.26"/>
+          <polygon points="0,420 90,420 35,345 0,365" fill="#a7f3d0" opacity="0.24"/>
+          <polygon points="300,420 210,420 265,345 300,365" fill="#fbcfe8" opacity="0.24"/>
+        </svg>
+      </div>`;
+  }
+
+  if (st.artMotif === 'olive-arch') {
+    const oliveSprig = `
+      <svg viewBox="0 0 110 110" width="70" height="70" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <path d="M10 102 C22 68, 48 38, 96 14" stroke="${c1}" stroke-width="1.8" stroke-linecap="round" opacity="0.72"/>
+        <ellipse cx="32" cy="70" rx="13" ry="5" transform="rotate(-55 32 70)" fill="${c2}" opacity="0.55"/>
+        <ellipse cx="48" cy="52" rx="13" ry="5" transform="rotate(-42 48 52)" fill="${c1}" opacity="0.35"/>
+        <ellipse cx="66" cy="36" rx="12" ry="4.5" transform="rotate(-30 66 36)" fill="${c2}" opacity="0.55"/>
+        <ellipse cx="82" cy="24" rx="11" ry="4" transform="rotate(-18 82 24)" fill="${c1}" opacity="0.35"/>
+        <ellipse cx="22" cy="52" rx="11" ry="4.5" transform="rotate(-18 22 52)" fill="${c2}" opacity="0.45"/>
+        <ellipse cx="40" cy="34" rx="11" ry="4.5" transform="rotate(-10 40 34)" fill="${c1}" opacity="0.32"/>
+        <circle cx="42" cy="60" r="3.2" fill="${c1}" opacity="0.55"/>
+        <circle cx="62" cy="42" r="3" fill="${c1}" opacity="0.5"/>
+      </svg>`;
+    return `
+      <div class="art-corner art-tl">${oliveSprig}</div>
+      <div class="art-corner art-br">${oliveSprig}</div>`;
+  }
+
+  if (st.artMotif === 'navy-stars') {
+    return `
+      <div class="art-full-overlay">
+        <svg viewBox="0 0 300 420" preserveAspectRatio="none" width="100%" height="100%" xmlns="http://www.w3.org/2000/svg">
+          <circle cx="38" cy="46" r="1.8" fill="${c1}" opacity="0.75"/>
+          <circle cx="92" cy="28" r="1.3" fill="${c1}" opacity="0.55"/>
+          <circle cx="242" cy="40" r="2" fill="${c1}" opacity="0.8"/>
+          <circle cx="268" cy="88" r="1.4" fill="${c1}" opacity="0.6"/>
+          <circle cx="28" cy="368" r="1.6" fill="${c1}" opacity="0.6"/>
+          <circle cx="258" cy="382" r="2" fill="${c1}" opacity="0.7"/>
+          <path d="M150 20 L153 31 L164 34 L153 37 L150 48 L147 37 L136 34 L147 31 Z" fill="${c1}" opacity="0.82"/>
+          <path d="M0 370 Q150 325 300 370 L300 420 L0 420 Z" fill="${c1}" opacity="0.08"/>
+        </svg>
+      </div>`;
+  }
+
+  if (st.artMotif === 'sunburst-rays') {
+    return `
+      <div class="art-full-overlay">
+        <svg viewBox="0 0 300 420" preserveAspectRatio="none" width="100%" height="100%" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <radialGradient id="sunr" cx="50%" cy="6%" r="55%">
+              <stop offset="0%" stop-color="${c2}" stop-opacity="0.52"/>
+              <stop offset="65%" stop-color="${c1}" stop-opacity="0.12"/>
+              <stop offset="100%" stop-color="${c2}" stop-opacity="0"/>
+            </radialGradient>
+          </defs>
+          <rect width="300" height="240" fill="url(#sunr)"/>
+          <g stroke="${c1}" stroke-width="1" opacity="0.22">
+            <line x1="150" y1="0" x2="20" y2="140"/>
+            <line x1="150" y1="0" x2="75" y2="175"/>
+            <line x1="150" y1="0" x2="150" y2="190"/>
+            <line x1="150" y1="0" x2="225" y2="175"/>
+            <line x1="150" y1="0" x2="280" y2="140"/>
+          </g>
+        </svg>
+      </div>`;
+  }
+
+  if (st.artMotif === 'easter-lilies') {
+    const lilyCorner = `
+      <svg viewBox="0 0 110 110" width="70" height="70" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <path d="M12 100 C24 70, 44 46, 78 24" stroke="${c2}" stroke-width="2" stroke-linecap="round" opacity="0.72"/>
+        <ellipse cx="44" cy="64" rx="14" ry="5" transform="rotate(-48 44 64)" fill="${c2}" opacity="0.34"/>
+        <ellipse cx="26" cy="48" rx="12" ry="4.5" transform="rotate(-24 26 48)" fill="${c2}" opacity="0.28"/>
+        <g transform="translate(36 30) rotate(-25)">
+          <path d="M0 0 C-10 -14, -4 -26, 0 -30 C4 -26, 10 -14, 0 0 Z" fill="#ffffff" stroke="${c1}" stroke-width="1.2"/>
+          <path d="M0 0 C-18 -6, -24 4, -22 10 C-14 10, -4 6, 0 0 Z" fill="#ffffff" stroke="${c1}" stroke-width="1.2"/>
+          <path d="M0 0 C18 -6, 24 4, 22 10 C14 10, 4 6, 0 0 Z" fill="#ffffff" stroke="${c1}" stroke-width="1.2"/>
+          <circle cx="0" cy="-6" r="3" fill="${c1}"/>
+        </g>
+      </svg>`;
+    return `
+      <div class="art-corner art-tl">${lilyCorner}</div>
+      <div class="art-corner art-br">${lilyCorner}</div>`;
+  }
+
+  if (st.artMotif === 'christmas-holly') {
+    const hollyCorner = `
+      <svg viewBox="0 0 110 110" width="70" height="70" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <path d="M14 18 C32 10, 48 16, 62 32 C44 36, 28 32, 14 18 Z" fill="${c2}" opacity="0.78"/>
+        <path d="M18 14 C10 34, 16 52, 32 66 C36 46, 32 30, 18 14 Z" fill="${c2}" opacity="0.65"/>
+        <circle cx="24" cy="24" r="5" fill="#b91c1c"/>
+        <circle cx="34" cy="20" r="4.5" fill="#dc2626"/>
+        <circle cx="22" cy="34" r="4.5" fill="#dc2626"/>
+        <path d="M78 14 L80 20 L86 22 L80 24 L78 30 L76 24 L70 22 L76 20 Z" fill="${c1}" opacity="0.85"/>
+      </svg>`;
+    return `
+      <div class="art-corner art-tl">${hollyCorner}</div>
+      <div class="art-corner art-tr">${hollyCorner}</div>
+      <div class="art-corner art-bl">${hollyCorner}</div>
+      <div class="art-corner art-br">${hollyCorner}</div>`;
+  }
+
+  if (st.artMotif === 'boho-arch') {
+    return `
+      <div class="art-full-overlay">
+        <svg viewBox="0 0 300 420" preserveAspectRatio="none" width="100%" height="100%" xmlns="http://www.w3.org/2000/svg">
+          <path d="M36 420 V150 C36 68 92 26 150 26 C208 26 264 68 264 150 V420" fill="${c2}" opacity="0.16"/>
+          <circle cx="248" cy="64" r="24" fill="${c1}" opacity="0.18"/>
+          <circle cx="52" cy="368" r="18" fill="${c1}" opacity="0.14"/>
+        </svg>
+      </div>`;
+  }
+
+  if (st.artMotif === 'still-waters') {
+    return `
+      <div class="art-full-overlay">
+        <svg viewBox="0 0 300 420" preserveAspectRatio="none" width="100%" height="100%" xmlns="http://www.w3.org/2000/svg">
+          <path d="M0 355 Q75 330 150 355 T300 350 L300 420 L0 420 Z" fill="${c2}" opacity="0.26"/>
+          <path d="M0 378 Q85 358 170 380 T300 374 L300 420 L0 420 Z" fill="${c1}" opacity="0.15"/>
+          <path d="M0 0 L300 0 L300 42 Q150 68 0 38 Z" fill="${c2}" opacity="0.16"/>
+        </svg>
+      </div>`;
+  }
+
   return '';
 }
 
@@ -513,6 +786,7 @@ function getSharedArtCss(st: BulletinStylePreset): string {
   .art-coral-accent-dot { position: absolute; bottom: 6mm; right: 6mm; width: 10mm; height: 10mm; border-radius: 2px; background: ${st.accentColor}; opacity: 0.25; pointer-events: none; z-index: 0; }
   .art-grace-cross-bg { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; pointer-events: none; z-index: 0; }
   .art-ochre-band { position: absolute; inset: -15% 24% -15% 24%; background: ${st.secondaryArtColor}; opacity: 0.22; transform: rotate(14deg); pointer-events: none; z-index: 0; }
+  .art-full-overlay { position: absolute; inset: 0; pointer-events: none; z-index: 0; }
   ${boldHighlightCss}`;
 }
 
