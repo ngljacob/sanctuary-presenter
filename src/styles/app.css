@@ -1583,7 +1583,16 @@ body.is-resizing-row * {
   max-width: 680px;
 }
 
+.modal-card > form {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
 .modal-header {
+  flex-shrink: 0;
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
@@ -1605,6 +1614,8 @@ body.is-resizing-row * {
 }
 
 .modal-body {
+  flex: 1;
+  min-height: 0;
   padding: 16px 18px;
   overflow-y: auto;
   display: flex;
@@ -1613,6 +1624,7 @@ body.is-resizing-row * {
 }
 
 .modal-footer {
+  flex-shrink: 0;
   display: flex;
   justify-content: flex-end;
   gap: 8px;

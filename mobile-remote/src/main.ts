@@ -14,6 +14,7 @@ interface ScreenPreview {
   textColor: string;
   accentColor: string;
   imageUrl?: string | null;
+  videoUrl?: string | null;
 }
 
 interface RemoteState {
@@ -22,6 +23,11 @@ interface RemoteState {
   isPlaying: boolean;
   choirClickerEnabled: boolean;
   activeRoute?: 'both' | 'tv' | 'monitor';
+  videoTime?: number;
+  videoDuration?: number;
+  audioToPhone?: boolean;
+  volume?: number;
+  isMuted?: boolean;
   liveItemId: string | null;
   liveSlideIndex: number;
   liveItemTitle: string;
@@ -72,6 +78,117 @@ let pollTimer: number | null = null;
 let eventSource: EventSource | null = null;
 let scannerStream: MediaStream | null = null;
 let scannerRaf: number | null = null;
+
+// Persistent phone audio player (mounted on document.body so UI re-renders never interrupt audio)
+let phoneAudioEl: HTMLVideoElement | null = null;
+let phoneAudioSrc = '';
+let phoneAudioUnlocked = false;
+let phoneAudioBlocked = false;
+
+function getPhoneAudioEl(): HTMLVideoElement {
+  if (!phoneAudioEl) {
+    const el = document.createElement('video');
+    el.id = 'sanctuary-phone-audio';
+    el.playsInline = true;
+    el.preload = 'auto';
+    el.style.position = 'fixed';
+    el.style.width = '1px';
+    el.style.height = '1px';
+    el.style.opacity = '0.001';
+    el.style.pointerEvents = 'none';
+    el.style.left = '-9999px';
+    document.body.appendChild(el);
+    phoneAudioEl = el;
+  }
+  return phoneAudioEl;
+}
+
+function stopPhoneAudio() {
+  if (phoneAudioEl) {
+    try {
+      phoneAudioEl.pause();
+      phoneAudioEl.removeAttribute('src');
+      phoneAudioEl.load();
+    } catch {
+      // ignore
+    }
+  }
+  phoneAudioSrc = '';
+  phoneAudioBlocked = false;
+}
+
+function unlockPhoneAudio() {
+  phoneAudioUnlocked = true;
+  phoneAudioBlocked = false;
+  if (remoteState) {
+    syncPhoneAudio(remoteState);
+  }
+  render(true);
+}
+
+function syncPhoneAudio(st: RemoteState | null) {
+  if (!st || !connected || !st.audioToPhone) {
+    if (phoneAudioEl && !phoneAudioEl.paused) {
+      phoneAudioEl.pause();
+    }
+    return;
+  }
+
+  const rawVideoPath = st.tvPreview?.videoUrl || st.monitorPreview?.videoUrl || null;
+  if (!rawVideoPath) {
+    if (phoneAudioEl && !phoneAudioEl.paused) {
+      phoneAudioEl.pause();
+    }
+    return;
+  }
+
+  const fullUrl = `${serverUrl}${rawVideoPath}&pin=${encodeURIComponent(pin)}`;
+  const el = getPhoneAudioEl();
+
+  if (phoneAudioSrc !== fullUrl) {
+    phoneAudioSrc = fullUrl;
+    el.src = fullUrl;
+    el.load();
+  }
+
+  const targetVol = typeof st.volume === 'number' ? Math.max(0, Math.min(1, st.volume)) : 0.85;
+  el.volume = targetVol;
+  el.muted = Boolean(st.isMuted);
+
+  if (
+    typeof st.videoTime === 'number' &&
+    Number.isFinite(st.videoTime) &&
+    el.readyState >= 1 &&
+    Math.abs((el.currentTime || 0) - st.videoTime) > 1.6
+  ) {
+    try {
+      el.currentTime = Math.max(0, st.videoTime);
+    } catch {
+      // ignore seek errors before metadata ready
+    }
+  }
+
+  if (st.isPlaying) {
+    if (el.paused) {
+      el.play()
+        .then(() => {
+          phoneAudioUnlocked = true;
+          if (phoneAudioBlocked) {
+            phoneAudioBlocked = false;
+            render(false);
+          }
+        })
+        .catch(() => {
+          if (!phoneAudioBlocked) {
+            phoneAudioBlocked = true;
+            render(false);
+          }
+        });
+    }
+  } else if (!el.paused) {
+    el.pause();
+  }
+}
 
 function loadTheme(): MobileTheme {
   const saved = localStorage.getItem(STORAGE_THEME_KEY);
@@ -213,6 +330,7 @@ function applyIncomingState(data: RemoteState) {
   remoteState = data;
   connected = true;
   connectError = '';
+  syncPhoneAudio(data);
   if (changed) {
     lastStateHash = hash;
     saveRecent({ url: serverUrl, pin, churchName: data.churchName || 'Sanctuary' });
@@ -298,6 +416,7 @@ async function connectToServer(rawUrl: string, rawPin: string) {
 
 function disconnect(clearError = true) {
   stopScanner();
+  stopPhoneAudio();
   if (eventSource) {
     eventSource.close();
     eventSource = null;
@@ -517,6 +636,26 @@ function render(force = false) {
     </div>
 
     ${
+      st.audioToPhone
+        ? `
+          <button
+            class="btn btn--sm ${phoneAudioBlocked || !phoneAudioUnlocked ? 'btn--primary' : 'btn--active'}"
+            id="btn-phone-audio"
+            style="width:100%;"
+          >
+            ${
+              phoneAudioBlocked || !phoneAudioUnlocked
+                ? '🔊 Tap to Enable Phone Speaker / Earphone Audio'
+                : st.isMuted
+                  ? '🔇 Phone Audio Muted (Tap to Unmute)'
+                  : '🔊 Phone Speaker / Earphone Audio Active'
+            }
+          </button>
+        `
+        : ''
+    }
+
+    ${
       showPreviews
         ? `
           <div class="previews-grid">
@@ -700,6 +839,15 @@ function render(force = false) {
     nextList.scrollTop = savedScrollTop;
   }
 
+  document.getElementById('btn-phone-audio')?.addEventListener('click', () => {
+    if (phoneAudioBlocked || !phoneAudioUnlocked) {
+      unlockPhoneAudio();
+    } else if (st.isMuted) {
+      void sendCommand({ type: 'TOGGLE_MUTE' });
+    } else {
+      syncPhoneAudio(st);
+    }
+  });
   document.getElementById('btn-toggle-previews')?.addEventListener('click', () => {
     showPreviews = !showPreviews;
     render(true);
@@ -828,6 +976,19 @@ function render(force = false) {
 
 // Boot
 applyTheme(loadTheme());
+// Unlock Android WebView audio on first user tap anywhere in the app
+window.addEventListener(
+  'pointerdown',
+  () => {
+    if (!phoneAudioUnlocked) {
+      phoneAudioUnlocked = true;
+      if (remoteState?.audioToPhone) {
+        syncPhoneAudio(remoteState);
+      }
+    }
+  },
+  { passive: true }
+);
 try {
   const saved = localStorage.getItem(STORAGE_CONN_KEY);
   if (saved) {
