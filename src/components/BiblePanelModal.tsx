@@ -37,7 +37,7 @@ import {
 } from '../lib/bibleEngine';
 import { getOfflineBibleBooks } from '../lib/bibleCache';
 import { sanctuaryBridge } from '../lib/bridge';
-import { ServiceItem } from '../types/presentation';
+import { ReaderRole, ServiceItem, Slide } from '../types/presentation';
 
 const ESV_KEY_STORAGE = 'sanctuary:esv-api-key';
 const NIV_KEY_STORAGE = 'sanctuary:niv-api-key';
@@ -46,6 +46,8 @@ const BIBLE_HISTORY_STORAGE = 'sanctuary:bible-history';
 
 interface BiblePanelModalProps {
   initialQuery?: string;
+  targetSlot?: { id: string; label: string } | null;
+  defaultResponsiveReading?: boolean;
   onAddToService: (item: ServiceItem) => void;
   onSendLiveNow: (item: ServiceItem) => void;
   onClose: () => void;
@@ -53,6 +55,8 @@ interface BiblePanelModalProps {
 
 export const BiblePanelModal: React.FC<BiblePanelModalProps> = ({
   initialQuery = '',
+  targetSlot = null,
+  defaultResponsiveReading = false,
   onAddToService,
   onSendLiveNow,
   onClose,
@@ -67,6 +71,9 @@ export const BiblePanelModal: React.FC<BiblePanelModalProps> = ({
   const [sideBySide, setSideBySide] = useState(false);
   const [compareVersion, setCompareVersion] = useState<BibleVersionId>('hiligaynon');
   const [slideLayout, setSlideLayout] = useState<BibleSlideLayout>('per-verse');
+  const [responsiveMode, setResponsiveMode] = useState<boolean>(defaultResponsiveReading);
+  const [lastSlideAllTogether, setLastSlideAllTogether] = useState<boolean>(true);
+  const [roleOverrides, setRoleOverrides] = useState<Record<number, ReaderRole | 'none'>>({});
   const [draggedSide, setDraggedSide] = useState<'left' | 'right' | null>(null);
   const [dragOverSide, setDragOverSide] = useState<'left' | 'right' | null>(null);
 
@@ -447,10 +454,33 @@ export const BiblePanelModal: React.FC<BiblePanelModalProps> = ({
   const secondaryPassage =
     sideBySide && compareVersion !== version ? passageByVersion[compareVersion] : null;
 
+  useEffect(() => {
+    setRoleOverrides({});
+  }, [activeRef?.bookIndex, activeRef?.chapter, activeRef?.startVerse, activeRef?.endVerse, slideLayout]);
+
+  const applyResponsiveRoles = (slides: Slide[]): Slide[] => {
+    if (!responsiveMode) return slides;
+    return slides.map((slide, idx) => {
+      const override = roleOverrides[idx];
+      if (override === 'none') {
+        return { ...slide, readerRole: undefined };
+      }
+      if (override) {
+        return { ...slide, readerRole: override };
+      }
+      const isLast = slides.length > 1 && idx === slides.length - 1;
+      const defaultRole: ReaderRole =
+        lastSlideAllTogether && isLast ? 'all' : idx % 2 === 0 ? 'leader' : 'congregation';
+      return { ...slide, readerRole: defaultRole };
+    });
+  };
+
   const generatedSlides = useMemo(() => {
     if (!primaryPassage) return [];
-    return buildPassageSlides(primaryPassage, secondaryPassage, { layout: slideLayout });
-  }, [primaryPassage, secondaryPassage, slideLayout]);
+    const base = buildPassageSlides(primaryPassage, secondaryPassage, { layout: slideLayout });
+    return applyResponsiveRoles(base);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [primaryPassage, secondaryPassage, slideLayout, responsiveMode, lastSlideAllTogether, roleOverrides]);
 
   const activeBookChapters =
     kjvBooks && activeRef ? kjvBooks[activeRef.bookIndex]?.chapters.length ?? 1 : 50;
@@ -582,6 +612,29 @@ export const BiblePanelModal: React.FC<BiblePanelModalProps> = ({
             >
               {slideLayout === 'per-verse' ? '1 Verse / Slide' : 'Grouped (2–3)'}
             </button>
+
+            <button
+              type="button"
+              className={`target-chip ${responsiveMode ? 'target-chip--active' : ''}`}
+              onClick={() => setResponsiveMode((prev) => !prev)}
+              title="Add Leader, Congregation, and All Together reading cues to each slide"
+            >
+              {responsiveMode ? 'Responsive Reading ✓' : 'Responsive Reading'}
+            </button>
+
+            {responsiveMode && (
+              <label
+                className="responsive-toggle-check"
+                title="Automatically mark the final slide as All Together (uncheck to keep alternating Leader / Congregation)"
+              >
+                <input
+                  type="checkbox"
+                  checked={lastSlideAllTogether}
+                  onChange={(e) => setLastSlideAllTogether(e.target.checked)}
+                />
+                <span>Last slide: All Together</span>
+              </label>
+            )}
 
             {(!esvBooks || !nivBooks) && !loadingLibrary && (
               <button
@@ -1037,11 +1090,48 @@ export const BiblePanelModal: React.FC<BiblePanelModalProps> = ({
                           <span className="slide-card-label">
                             Slide {idx + 1} · {slide.heading}
                           </span>
-                          <span className="bible-slide-footer-tag">
-                            {slide.dualColumns
-                              ? `Drag a column to swap sides · ${slide.dualColumns.leftVersion} / ${slide.dualColumns.rightVersion}`
-                              : BIBLE_VERSION_META[primaryPassage.version].shortLabel}
-                          </span>
+                          <div className="bible-slide-head-right">
+                            {responsiveMode && (
+                              <div
+                                className="reader-role-picker"
+                                role="group"
+                                aria-label={`Reader cue for slide ${idx + 1}`}
+                              >
+                                {(
+                                  [
+                                    { id: 'leader', label: 'Leader' },
+                                    { id: 'congregation', label: 'Congregation' },
+                                    { id: 'all', label: 'All Together' },
+                                    { id: 'none', label: 'Off' },
+                                  ] as Array<{ id: ReaderRole | 'none'; label: string }>
+                                ).map((opt) => {
+                                  const isActive =
+                                    opt.id === 'none'
+                                      ? !slide.readerRole
+                                      : slide.readerRole === opt.id;
+                                  return (
+                                    <button
+                                      key={opt.id}
+                                      type="button"
+                                      className={`reader-role-chip reader-role-chip--${opt.id} ${
+                                        isActive ? 'is-active' : ''
+                                      }`}
+                                      onClick={() =>
+                                        setRoleOverrides((prev) => ({ ...prev, [idx]: opt.id }))
+                                      }
+                                    >
+                                      {opt.label}
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                            )}
+                            <span className="bible-slide-footer-tag">
+                              {slide.dualColumns
+                                ? `Drag to swap · ${slide.dualColumns.leftVersion} / ${slide.dualColumns.rightVersion}`
+                                : BIBLE_VERSION_META[primaryPassage.version].shortLabel}
+                            </span>
+                          </div>
                         </div>
                         {slide.dualColumns ? (
                           <div className="bible-dual-preview-grid">
@@ -1156,14 +1246,18 @@ export const BiblePanelModal: React.FC<BiblePanelModalProps> = ({
               disabled={!primaryPassage || generatedSlides.length === 0}
               onClick={() => {
                 if (!primaryPassage) return;
-                onAddToService(
-                  buildBibleServiceItem(primaryPassage, secondaryPassage, { layout: slideLayout })
-                );
+                const built = buildBibleServiceItem(primaryPassage, secondaryPassage, {
+                  layout: slideLayout,
+                });
+                onAddToService({
+                  ...built,
+                  slides: applyResponsiveRoles(built.slides),
+                });
                 onClose();
               }}
             >
               <Plus size={14} />
-              Add to Service Order
+              {targetSlot ? `Use for ${targetSlot.label}` : 'Add to Service Order'}
             </button>
             <button
               type="button"
@@ -1171,9 +1265,13 @@ export const BiblePanelModal: React.FC<BiblePanelModalProps> = ({
               disabled={!primaryPassage || generatedSlides.length === 0}
               onClick={() => {
                 if (!primaryPassage) return;
-                onSendLiveNow(
-                  buildBibleServiceItem(primaryPassage, secondaryPassage, { layout: slideLayout })
-                );
+                const built = buildBibleServiceItem(primaryPassage, secondaryPassage, {
+                  layout: slideLayout,
+                });
+                onSendLiveNow({
+                  ...built,
+                  slides: applyResponsiveRoles(built.slides),
+                });
                 onClose();
               }}
             >

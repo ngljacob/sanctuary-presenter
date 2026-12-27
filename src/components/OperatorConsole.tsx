@@ -6,6 +6,7 @@ import {
   Check,
   ChevronLeft,
   ChevronRight,
+  Columns3,
   Eraser,
   FileText,
   Film,
@@ -32,6 +33,7 @@ import {
   ShieldAlert,
   SlidersHorizontal,
   Smartphone,
+  Snowflake,
   Sparkles,
   Sun,
   Trash2,
@@ -107,6 +109,7 @@ import {
   DisplayAssignments,
   DisplayStatus,
   ProgramPart,
+  ReaderRole,
   RemoteScreenPreview,
   RemoteServerStatus,
   ResolvedSlide,
@@ -344,7 +347,9 @@ export const OperatorConsole: React.FC = () => {
   const [bibleModalState, setBibleModalState] = useState<{
     open: boolean;
     initialQuery: string;
-  }>({ open: false, initialQuery: '' });
+    targetSlot?: { id: string; label: string } | null;
+    defaultResponsiveReading?: boolean;
+  }>({ open: false, initialQuery: '', targetSlot: null, defaultResponsiveReading: false });
   const [hymnalModalState, setHymnalModalState] = useState<{
     open: boolean;
     targetSlot: { id: string; label: string } | null;
@@ -395,7 +400,7 @@ const PHONE_AUDIO_SINK_ID = '__phone_remote__';
   const searchInputRef = useRef<HTMLInputElement>(null);
 
   const videoSyncSec = Math.floor(liveVideoProgress.current || 0);
-  const snapshot = useMemo(
+  const liveSnapshot = useMemo(
     () => ({
       ...buildLiveSnapshot(state),
       videoSyncTime: videoSyncSec > 0 ? liveVideoProgress.current : undefined,
@@ -407,6 +412,49 @@ const PHONE_AUDIO_SINK_ID = '__phone_remote__';
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [state, videoSyncSec, countdown, announcementLoop, stageAlert]
   );
+
+  // Freeze / Hold TV Screen: locks the congregation TV on the captured slide while operator edits or searches privately
+  const [frozenTvSnapshot, setFrozenTvSnapshot] = useState<typeof liveSnapshot | null>(null);
+  const isTvFrozen = Boolean(frozenTvSnapshot);
+  const toggleFreezeTv = () => {
+    setFrozenTvSnapshot((prev) => (prev ? null : liveSnapshot));
+  };
+
+  const snapshot = useMemo(() => {
+    if (!frozenTvSnapshot) return liveSnapshot;
+    return {
+      ...liveSnapshot,
+      tvSlide: frozenTvSnapshot.tvSlide,
+      themeId: frozenTvSnapshot.themeId,
+      emergency: frozenTvSnapshot.emergency,
+      countdown: frozenTvSnapshot.countdown,
+      announcementLoop: frozenTvSnapshot.announcementLoop,
+    };
+  }, [liveSnapshot, frozenTvSnapshot]);
+
+  const handleAdjustTextScale = (delta: number) => {
+    const nextScale = Math.max(80, Math.min(140, (state.viewerAdjust.textScale || 100) + delta));
+    dispatch({
+      type: 'SET_VIEWER_ADJUST',
+      patch: { textScale: nextScale },
+    });
+  };
+
+  const handleResetTextScale = () => {
+    dispatch({
+      type: 'SET_VIEWER_ADJUST',
+      patch: { textScale: 100 },
+    });
+  };
+
+  const handleResetPanelLayout = () => {
+    setPanelLayout(DEFAULT_PANEL_LAYOUT);
+    try {
+      localStorage.removeItem('sanctuary:panel-layout-v1');
+    } catch {
+      // Ignore storage errors
+    }
+  };
 
   // Persist announcement slides so they stay ready every Sunday
   useEffect(() => {
@@ -1350,6 +1398,9 @@ const PHONE_AUDIO_SINK_ID = '__phone_remote__';
       } else if (shortcuts.toggleClicker && upperKey === shortcuts.toggleClicker.toUpperCase()) {
         e.preventDefault();
         dispatch({ type: 'TOGGLE_CHOIR_CLICKER' });
+      } else if (shortcuts.freezeTv && upperKey === shortcuts.freezeTv.toUpperCase()) {
+        e.preventDefault();
+        setFrozenTvSnapshot((prev) => (prev ? null : liveSnapshot));
       }
     };
 
@@ -1366,6 +1417,7 @@ const PHONE_AUDIO_SINK_ID = '__phone_remote__';
     liveVideoProgress.current,
     liveVideoProgress.duration,
     snapshot.tvSlide?.videoUrl,
+    liveSnapshot,
     showViewerAdjust,
     showServicesModal,
     bibleModalState.open,
@@ -1946,6 +1998,7 @@ const PHONE_AUDIO_SINK_ID = '__phone_remote__';
   const getSlotTitlePrefix = (itemId: string): string | undefined => {
     if (itemId === 'svc-hymn-1') return 'Hymn 1';
     if (itemId === 'svc-hymn-2') return 'Hymn 2';
+    if (itemId === 'svc-responsive-reading') return 'Responsive Reading';
     return undefined;
   };
 
@@ -3258,10 +3311,134 @@ const PHONE_AUDIO_SINK_ID = '__phone_remote__';
                   {(selectedItem.type === 'media' ||
                     selectedItem.type === 'hymn' ||
                     selectedItem.type === 'choir' ||
+                    selectedItem.type === 'scripture' ||
                     (selectedItem.type === 'sermon' && selectedItem.slides.length > 0) ||
                     selectedItem.type === 'welcome') && (
                     <div className="media-prep-bar">
-                      {selectedItem.type === 'choir' ? (
+                      {selectedItem.type === 'scripture' ? (
+                        (() => {
+                          const isResponsiveItem =
+                            selectedItem.id === 'svc-responsive-reading' ||
+                            /responsive\s+reading/i.test(selectedItem.title);
+                          const hasReaderRoles = selectedItem.slides.some((s) => Boolean(s.readerRole));
+                          const lastSlide = selectedItem.slides[selectedItem.slides.length - 1];
+                          const lastIsAll = lastSlide?.readerRole === 'all';
+                          return (
+                            <>
+                              <div className="media-prep-status">
+                                <BookOpen size={14} className="media-prep-icon" />
+                                <span>
+                                  {selectedItem.slides.length > 0 ? (
+                                    <>
+                                      <strong>{selectedItem.title}</strong> ({selectedItem.slides.length}{' '}
+                                      {selectedItem.slides.length === 1 ? 'slide' : 'slides'})
+                                    </>
+                                  ) : (
+                                    <>
+                                      <strong>
+                                        {isResponsiveItem ? 'Responsive Reading' : selectedItem.title}:
+                                      </strong>{' '}
+                                      Choose a passage from the built-in Bible (with optional Leader /
+                                      Congregation / All Together cues).
+                                    </>
+                                  )}
+                                </span>
+                              </div>
+                              <div className="media-prep-actions">
+                                <button
+                                  type="button"
+                                  className="btn btn--primary btn--sm"
+                                  onClick={() =>
+                                    setBibleModalState({
+                                      open: true,
+                                      initialQuery: '',
+                                      targetSlot: {
+                                        id: selectedItem.id,
+                                        label: getSlotTitlePrefix(selectedItem.id) ?? selectedItem.title,
+                                      },
+                                      defaultResponsiveReading: isResponsiveItem || hasReaderRoles,
+                                    })
+                                  }
+                                >
+                                  <BookOpen size={13} />
+                                  {selectedItem.slides.length > 0
+                                    ? 'Change Bible Passage'
+                                    : 'Choose from Bible'}
+                                </button>
+                                {selectedItem.slides.length > 0 && (
+                                  <>
+                                    <label
+                                      className="responsive-toggle-check"
+                                      title="Toggle Leader & Congregation reading cues on or off for all slides"
+                                    >
+                                      <input
+                                        type="checkbox"
+                                        checked={hasReaderRoles}
+                                        onChange={(e) => {
+                                          const enabled = e.target.checked;
+                                          const nextSlides = selectedItem.slides.map((s, i) => {
+                                            if (!enabled) return { ...s, readerRole: undefined };
+                                            const isLast =
+                                              selectedItem.slides.length > 1 &&
+                                              i === selectedItem.slides.length - 1;
+                                            return {
+                                              ...s,
+                                              readerRole: (isLast
+                                                ? 'all'
+                                                : i % 2 === 0
+                                                  ? 'leader'
+                                                  : 'congregation') as ReaderRole,
+                                            };
+                                          });
+                                          dispatch({
+                                            type: 'UPDATE_ITEM',
+                                            itemId: selectedItem.id,
+                                            patch: { slides: nextSlides },
+                                          });
+                                        }}
+                                      />
+                                      <span>Leader / Congregation</span>
+                                    </label>
+                                    {hasReaderRoles && selectedItem.slides.length > 1 && (
+                                      <label
+                                        className="responsive-toggle-check"
+                                        title="Mark the final slide as All Together (uncheck for normal Leader / Congregation)"
+                                      >
+                                        <input
+                                          type="checkbox"
+                                          checked={lastIsAll}
+                                          onChange={(e) => {
+                                            const checked = e.target.checked;
+                                            const lastIdx = selectedItem.slides.length - 1;
+                                            const nextSlides = selectedItem.slides.map((s, i) =>
+                                              i === lastIdx
+                                                ? {
+                                                    ...s,
+                                                    readerRole: (checked
+                                                      ? 'all'
+                                                      : lastIdx % 2 === 0
+                                                        ? 'leader'
+                                                        : 'congregation') as ReaderRole,
+                                                  }
+                                                : s
+                                            );
+                                            dispatch({
+                                              type: 'UPDATE_ITEM',
+                                              itemId: selectedItem.id,
+                                              patch: { slides: nextSlides },
+                                            });
+                                          }}
+                                        />
+                                        <span>Last: All Together</span>
+                                      </label>
+                                    )}
+                                  </>
+                                )}
+                              </div>
+                            </>
+                          );
+                        })()
+                      ) : selectedItem.type === 'choir' ? (
                         <div className="choir-dual-prep-grid">
                           {/* Box 1: Desktop Monitor Video Upload */}
                           <div className="choir-prep-card choir-prep-card--monitor">
@@ -3360,8 +3537,8 @@ const PHONE_AUDIO_SINK_ID = '__phone_remote__';
                                   <strong>{selectedItem.title}</strong>
                                   <small>
                                     {state.choirClickerEnabled
-                                      ? 'Clicker Active: clicker & Next advance TV slides only — Choir video & music keep playing!'
-                                      : 'Turn on Allow Clicker to advance TV lyrics/PPT with a clicker while Choir video & music keep playing'}
+                                      ? 'Clicker Active: clicker & Next advance TV lyrics while Choir video & music keep playing.'
+                                      : 'Synced to congregation TV · Use Clicker (K) in the bottom bar to advance lyrics while Choir video & music play continuously.'}
                                   </small>
                                 </>
                               ) : (
@@ -3375,24 +3552,6 @@ const PHONE_AUDIO_SINK_ID = '__phone_remote__';
                             </div>
 
                             <div className="media-prep-actions">
-                              {selectedItem.slides.length > 0 && (
-                                <button
-                                  type="button"
-                                  className={`btn btn--sm ${
-                                    state.choirClickerEnabled
-                                      ? 'btn--clicker-active'
-                                      : 'btn--clicker-idle'
-                                  }`}
-                                  onClick={(e) => {
-                                    e.currentTarget.blur();
-                                    dispatch({ type: 'TOGGLE_CHOIR_CLICKER' });
-                                  }}
-                                  title="Allow wireless presentation clicker & Next button to advance ONLY the Choir TV PPT/lyrics while Monitor video & music continue uninterrupted"
-                                >
-                                  <Radio size={13} />
-                                  {state.choirClickerEnabled ? 'Clicker Allowed ✓' : 'Allow Clicker'}
-                                </button>
-                              )}
                               <button
                                 type="button"
                                 className="btn btn--primary btn--sm"
@@ -4333,6 +4492,57 @@ const PHONE_AUDIO_SINK_ID = '__phone_remote__';
                             </div>
                           </div>
 
+                          {(selectedItem.id === 'svc-responsive-reading' ||
+                            /responsive\s+reading/i.test(selectedItem.title) ||
+                            Boolean(slide.readerRole)) && (
+                            <div
+                              className="reader-role-picker reader-role-picker--card"
+                              onClick={(e) => e.stopPropagation()}
+                              role="group"
+                              aria-label={`Reader cue for ${slide.label}`}
+                            >
+                              {(
+                                [
+                                  { id: 'leader', label: 'Leader' },
+                                  { id: 'congregation', label: 'Congregation' },
+                                  { id: 'all', label: 'All' },
+                                  { id: 'none', label: 'Off' },
+                                ] as Array<{ id: ReaderRole | 'none'; label: string }>
+                              ).map((opt) => {
+                                const isActive =
+                                  opt.id === 'none'
+                                    ? !slide.readerRole
+                                    : slide.readerRole === opt.id;
+                                return (
+                                  <button
+                                    key={opt.id}
+                                    type="button"
+                                    className={`reader-role-chip reader-role-chip--${opt.id} ${
+                                      isActive ? 'is-active' : ''
+                                    }`}
+                                    onClick={() => {
+                                      const nextSlides = selectedItem.slides.map((s, i) =>
+                                        i === idx
+                                          ? {
+                                              ...s,
+                                              readerRole: opt.id === 'none' ? undefined : opt.id,
+                                            }
+                                          : s
+                                      );
+                                      dispatch({
+                                        type: 'UPDATE_ITEM',
+                                        itemId: selectedItem.id,
+                                        patch: { slides: nextSlides },
+                                      });
+                                    }}
+                                  >
+                                    {opt.label}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          )}
+
                           <div
                             className={`slide-thumb ${slide.imageUrl ? 'slide-thumb--image' : ''}`}
                             style={{
@@ -4369,6 +4579,17 @@ const PHONE_AUDIO_SINK_ID = '__phone_remote__';
                             ) : (
                               <>
                                 <ThemeMotif theme={slideTheme} subtleMotion={state.subtleMotion} />
+                                {slide.readerRole && (
+                                  <div
+                                    className={`slide-thumb-reader-badge slide-thumb-reader-badge--${slide.readerRole}`}
+                                  >
+                                    {slide.readerRole === 'leader'
+                                      ? 'LEADER'
+                                      : slide.readerRole === 'congregation'
+                                        ? 'CONGREGATION'
+                                        : 'ALL TOGETHER'}
+                                  </div>
+                                )}
                                 {slide.heading && (
                                   <div
                                     className="slide-thumb-heading"
@@ -4512,6 +4733,17 @@ const PHONE_AUDIO_SINK_ID = '__phone_remote__';
                     Clicker ON
                   </span>
                 )}
+                {isTvFrozen && (
+                  <button
+                    type="button"
+                    className="freeze-live-pill"
+                    onClick={() => setFrozenTvSnapshot(null)}
+                    title="TV screen is frozen so you can edit privately — click or press F to unfreeze"
+                  >
+                    <Snowflake size={10} />
+                    TV FROZEN · Unfreeze
+                  </button>
+                )}
                 {state.emergency !== 'none' && (
                   <button
                     type="button"
@@ -4538,18 +4770,22 @@ const PHONE_AUDIO_SINK_ID = '__phone_remote__';
 
             <div
               className={`preview-frame preview-frame--tv ${
-                state.emergency !== 'none' ? 'preview-frame--clickable' : ''
-              }`}
+                state.emergency !== 'none' || isTvFrozen ? 'preview-frame--clickable' : ''
+              } ${isTvFrozen ? 'preview-frame--frozen' : ''}`}
               style={{ width: `${panelLayout.tvPreviewPct}%`, margin: '0 auto' }}
               onClick={() => {
-                if (state.emergency !== 'none') {
+                if (isTvFrozen) {
+                  setFrozenTvSnapshot(null);
+                } else if (state.emergency !== 'none') {
                   dispatch({ type: 'CLEAR_EMERGENCY' });
                 }
               }}
               title={
-                state.emergency !== 'none'
-                  ? `Click to turn off ${state.emergency.toUpperCase()} and resume live TV`
-                  : undefined
+                isTvFrozen
+                  ? 'TV is frozen — click or press F to unfreeze and show your live screen'
+                  : state.emergency !== 'none'
+                    ? `Click to turn off ${state.emergency.toUpperCase()} and resume live TV`
+                    : undefined
               }
             >
               <OutputStage
@@ -5174,224 +5410,313 @@ const PHONE_AUDIO_SINK_ID = '__phone_remote__';
         );
       })()}
 
-      {/* BOTTOM CONTROL & EMERGENCY BAR */}
-      <footer className="bottom-bar">
-        <div className="bottom-group bottom-group--tabs">
-          {RESOURCE_TABS.map((tab) => (
+      {/* BOTTOM BROADCAST CONSOLE BAR (2 Balanced Rows — Zero Scrolling) */}
+      <footer className="bottom-bar bottom-bar--console">
+        {/* ROW 1: Library Tabs · Live Display Tools · Audio Mixer */}
+        <div className="bottom-row bottom-row--utility">
+          <div className="bottom-group bottom-group--tabs">
+            {RESOURCE_TABS.map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                className={`resource-tab-btn ${
+                  (
+                    tab.id === 'bible'
+                      ? bibleModalState.open
+                      : tab.id === 'hymns'
+                        ? hymnalModalState.open
+                        : openResourceTab === tab.id
+                  )
+                    ? 'resource-tab-btn--active'
+                    : ''
+                }`}
+                onClick={() => {
+                  if (tab.id === 'bible') {
+                    setOpenResourceTab(null);
+                    setHymnalModalState({ open: false, targetSlot: null });
+                    setBibleModalState((prev) =>
+                      prev.open
+                        ? { open: false, initialQuery: '', targetSlot: null, defaultResponsiveReading: false }
+                        : {
+                            open: true,
+                            initialQuery: '',
+                            targetSlot:
+                              selectedItem && selectedItem.type === 'scripture'
+                                ? {
+                                    id: selectedItem.id,
+                                    label: getSlotTitlePrefix(selectedItem.id) ?? selectedItem.title,
+                                  }
+                                : null,
+                            defaultResponsiveReading:
+                              Boolean(selectedItem) &&
+                              (selectedItem!.id === 'svc-responsive-reading' ||
+                                /responsive\s+reading/i.test(selectedItem!.title)),
+                          }
+                    );
+                  } else if (tab.id === 'hymns') {
+                    setOpenResourceTab(null);
+                    setBibleModalState({
+                      open: false,
+                      initialQuery: '',
+                      targetSlot: null,
+                      defaultResponsiveReading: false,
+                    });
+                    setHymnalModalState((prev) =>
+                      prev.open
+                        ? { open: false, targetSlot: null }
+                        : {
+                            open: true,
+                            targetSlot:
+                              selectedItem &&
+                              selectedItem.type === 'hymn' &&
+                              selectedItem.slides.length === 0
+                                ? {
+                                    id: selectedItem.id,
+                                    label: getSlotTitlePrefix(selectedItem.id) ?? selectedItem.title,
+                                  }
+                                : null,
+                          }
+                    );
+                  } else {
+                    setOpenResourceTab((prev) => (prev === tab.id ? null : tab.id));
+                  }
+                }}
+              >
+                {tab.icon}
+                <span>{tab.label}</span>
+              </button>
+            ))}
+          </div>
+
+          <div className="bottom-group bottom-group--display-tools">
+            <div className="text-scale-group" role="group" aria-label="Live screen text size">
+              <button
+                type="button"
+                className="text-scale-btn"
+                onClick={() => handleAdjustTextScale(-5)}
+                disabled={state.viewerAdjust.textScale <= 80}
+                title="Decrease live lyrics & Bible text size (-5%)"
+              >
+                A−
+              </button>
+              <button
+                type="button"
+                className="text-scale-value"
+                onClick={handleResetTextScale}
+                title="Live screen text scale — click to reset to 100%"
+              >
+                {state.viewerAdjust.textScale}%
+              </button>
+              <button
+                type="button"
+                className="text-scale-btn"
+                onClick={() => handleAdjustTextScale(5)}
+                disabled={state.viewerAdjust.textScale >= 140}
+                title="Increase live lyrics & Bible text size (+5%)"
+              >
+                A+
+              </button>
+            </div>
+
             <button
-              key={tab.id}
               type="button"
-              className={`resource-tab-btn ${
-                (
-                  tab.id === 'bible'
-                    ? bibleModalState.open
-                    : tab.id === 'hymns'
-                      ? hymnalModalState.open
-                      : openResourceTab === tab.id
-                )
-                  ? 'resource-tab-btn--active'
-                  : ''
+              className="resource-tab-btn"
+              onClick={handleResetPanelLayout}
+              title="Reset all column widths and preview heights back to balanced default sizes"
+            >
+              <Columns3 size={13} />
+              <span>Reset Layout</span>
+            </button>
+          </div>
+
+          <div className="bottom-group bottom-group--audio">
+            <button
+              type="button"
+              className={`transport-btn transport-btn--sm transport-btn--mute ${
+                state.isMuted ? 'transport-btn--muted' : ''
               }`}
-              onClick={() => {
-                if (tab.id === 'bible') {
-                  setOpenResourceTab(null);
-                  setHymnalModalState({ open: false, targetSlot: null });
-                  setBibleModalState((prev) => ({ ...prev, open: !prev.open }));
-                } else if (tab.id === 'hymns') {
-                  setOpenResourceTab(null);
-                  setBibleModalState((prev) => ({ ...prev, open: false }));
-                  setHymnalModalState((prev) =>
-                    prev.open
-                      ? { open: false, targetSlot: null }
-                      : {
-                          open: true,
-                          targetSlot:
-                            selectedItem &&
-                            selectedItem.type === 'hymn' &&
-                            selectedItem.slides.length === 0
-                              ? {
-                                  id: selectedItem.id,
-                                  label: getSlotTitlePrefix(selectedItem.id) ?? selectedItem.title,
-                                }
-                              : null,
-                        }
-                  );
-                } else {
-                  setOpenResourceTab((prev) => (prev === tab.id ? null : tab.id));
-                }
-              }}
+              onClick={() => dispatch({ type: 'TOGGLE_MUTE' })}
+              title={
+                state.isMuted
+                  ? `Unmute audio${shortcuts.enabled && shortcuts.mute ? ` (${shortcuts.mute})` : ''}`
+                  : `Mute audio${shortcuts.enabled && shortcuts.mute ? ` (${shortcuts.mute})` : ''}`
+              }
             >
-              {tab.icon}
-              <span>{tab.label}</span>
+              {state.isMuted ? <VolumeX size={13} /> : <Volume2 size={13} />}
+              <span>{state.isMuted ? 'Muted' : 'Mute'}</span>
+              {shortcuts.enabled && shortcuts.mute && <kbd>{shortcuts.mute}</kbd>}
             </button>
-          ))}
+            <input
+              type="range"
+              className="volume-slider"
+              min={0}
+              max={100}
+              value={state.isMuted ? 0 : state.volume}
+              onChange={(e) => dispatch({ type: 'SET_VOLUME', volume: Number(e.target.value) })}
+              aria-label="Master Volume"
+            />
+            <select
+              className="audio-output-select"
+              value={selectedAudioSinkId}
+              onChange={(e) => setSelectedAudioSinkId(e.target.value)}
+              title="Choose where video/music audio plays: laptop speakers, headphones, or your connected phone"
+              aria-label="Audio output device"
+            >
+              <option value="">Laptop Sound (Default)</option>
+              <option value={PHONE_AUDIO_SINK_ID}>
+                Phone Speaker / Earphone (Connected Phone)
+              </option>
+              {audioOutputs
+                .filter((d) => d.deviceId !== 'default')
+                .map((dev) => (
+                  <option key={dev.deviceId} value={dev.deviceId}>
+                    {dev.label}
+                  </option>
+                ))}
+            </select>
+          </div>
         </div>
 
-        <div className="bottom-group bottom-group--transport">
-          <button
-            type="button"
-            className="transport-btn"
-            onClick={() => dispatch({ type: 'PREV_SLIDE' })}
-            title="Previous slide (Left Arrow)"
-          >
-            <ChevronLeft size={15} />
-            <span>Prev</span>
-          </button>
-
-          <button
-            type="button"
-            className="transport-btn transport-btn--primary"
-            onClick={() => dispatch({ type: 'NEXT_SLIDE' })}
-            title="Next slide (Right Arrow)"
-          >
-            <span>NEXT</span>
-            <ChevronRight size={16} />
-          </button>
-
-          <button
-            type="button"
-            className={`transport-btn ${state.isPlaying ? 'transport-btn--playing' : ''}`}
-            onClick={() => dispatch({ type: 'TOGGLE_PLAY' })}
-            title="Play or pause media (Space)"
-          >
-            {state.isPlaying ? <Pause size={15} /> : <Play size={15} />}
-            <span>{state.isPlaying ? 'Pause' : 'Play'}</span>
-          </button>
-          <button
-            type="button"
-            className="transport-btn"
-            onClick={() => {
-              setLiveVideoEnded(false);
-              dispatch({ type: 'RESTART_MEDIA' });
-            }}
-            title={`Restart current song, video, or slide deck from the beginning${
-              shortcuts.enabled && shortcuts.restartMedia ? ` (${shortcuts.restartMedia})` : ''
-            }`}
-          >
-            <RotateCcw size={14} />
-            <span>Restart</span>
-            {shortcuts.enabled && shortcuts.restartMedia && <kbd>{shortcuts.restartMedia}</kbd>}
-          </button>
-          <button
-            type="button"
-            className={`transport-btn ${
-              state.choirClickerEnabled ? 'transport-btn--clicker-active' : ''
-            }`}
-            onClick={(e) => {
-              e.currentTarget.blur();
-              dispatch({ type: 'TOGGLE_CHOIR_CLICKER' });
-            }}
-            title={`Allow wireless presentation clicker for the entire service (advances all slides across every part; Space stays Play/Pause; Choir video & music stay uninterrupted)${
-              shortcuts.enabled && shortcuts.toggleClicker ? ` (${shortcuts.toggleClicker})` : ''
-            }`}
-          >
-            <Radio size={14} />
-            <span>{state.choirClickerEnabled ? 'Clicker ON' : 'Clicker'}</span>
-            {shortcuts.enabled && shortcuts.toggleClicker && <kbd>{shortcuts.toggleClicker}</kbd>}
-          </button>
-        </div>
-
-        <div className="bottom-group bottom-group--audio">
-          <button
-            type="button"
-            className={`transport-btn transport-btn--mute ${
-              state.isMuted ? 'transport-btn--muted' : ''
-            }`}
-            onClick={() => dispatch({ type: 'TOGGLE_MUTE' })}
-            title={
-              state.isMuted
-                ? `Unmute audio${shortcuts.enabled && shortcuts.mute ? ` (${shortcuts.mute})` : ''}`
-                : `Mute audio${shortcuts.enabled && shortcuts.mute ? ` (${shortcuts.mute})` : ''}`
-            }
-          >
-            {state.isMuted ? <VolumeX size={14} /> : <Volume2 size={14} />}
-            <span>{state.isMuted ? 'Muted' : 'Mute'}</span>
-            {shortcuts.enabled && shortcuts.mute && <kbd>{shortcuts.mute}</kbd>}
-          </button>
-          <input
-            type="range"
-            className="volume-slider"
-            min={0}
-            max={100}
-            value={state.isMuted ? 0 : state.volume}
-            onChange={(e) => dispatch({ type: 'SET_VOLUME', volume: Number(e.target.value) })}
-            aria-label="Master Volume"
-          />
-          <select
-            className="audio-output-select"
-            value={selectedAudioSinkId}
-            onChange={(e) => setSelectedAudioSinkId(e.target.value)}
-            title="Choose where video/music audio plays: laptop speakers, headphones, or your connected phone"
-            aria-label="Audio output device"
-          >
-            <option value="">Laptop Sound (Default)</option>
-            <option value={PHONE_AUDIO_SINK_ID}>
-              Phone Speaker / Earphone (Connected Phone)
-            </option>
-            {audioOutputs
-              .filter((d) => d.deviceId !== 'default')
-              .map((dev) => (
-                <option key={dev.deviceId} value={dev.deviceId}>
-                  {dev.label}
-                </option>
-              ))}
-          </select>
-        </div>
-
-        {/* Always-visible emergency buttons + instant Resume Live when overridden */}
-        <div
-          className="bottom-group bottom-group--emergency"
-          role="group"
-          aria-label="Emergency screen overrides"
-        >
-          {state.emergency !== 'none' && (
+        {/* ROW 2: Live Playback & Clicker · Freeze TV & Screen Overrides */}
+        <div className="bottom-row bottom-row--live">
+          <div className="bottom-group bottom-group--transport">
             <button
               type="button"
-              className="emergency-btn emergency-btn--resume"
-              onClick={() => dispatch({ type: 'CLEAR_EMERGENCY' })}
-              title="Exit Black/Logo/Clear Text and return immediately to your live screen"
+              className="transport-btn"
+              onClick={() => dispatch({ type: 'PREV_SLIDE' })}
+              title="Previous slide (Left Arrow)"
             >
-              <span>RESUME LIVE</span>
+              <ChevronLeft size={15} />
+              <span>Previous</span>
             </button>
-          )}
 
-          <button
-            type="button"
-            className={`emergency-btn emergency-btn--black ${
-              state.emergency === 'black' ? 'emergency-btn--active' : ''
-            }`}
-            onClick={() => dispatch({ type: 'TOGGLE_EMERGENCY', emergency: 'black' })}
-            title="Blank screens to pure black (B)"
-          >
-            <ShieldAlert size={14} />
-            <span>BLACK</span>
-            <kbd>B</kbd>
-          </button>
+            <button
+              type="button"
+              className="transport-btn transport-btn--primary"
+              onClick={() => dispatch({ type: 'NEXT_SLIDE' })}
+              title="Next slide (Right Arrow)"
+            >
+              <span>NEXT</span>
+              <ChevronRight size={16} />
+            </button>
 
-          <button
-            type="button"
-            className={`emergency-btn emergency-btn--logo ${
-              state.emergency === 'logo' ? 'emergency-btn--active' : ''
-            }`}
-            onClick={() => dispatch({ type: 'TOGGLE_EMERGENCY', emergency: 'logo' })}
-            title="Show church name and theme background (L)"
-          >
-            <span>LOGO</span>
-            <kbd>L</kbd>
-          </button>
+            <button
+              type="button"
+              className={`transport-btn ${state.isPlaying ? 'transport-btn--playing' : ''}`}
+              onClick={() => dispatch({ type: 'TOGGLE_PLAY' })}
+              title="Play or pause media (Space)"
+            >
+              {state.isPlaying ? <Pause size={14} /> : <Play size={14} />}
+              <span>{state.isPlaying ? 'Pause' : 'Play'}</span>
+            </button>
 
-          <button
-            type="button"
-            className={`emergency-btn emergency-btn--clear ${
-              state.emergency === 'clear-text' ? 'emergency-btn--active' : ''
-            }`}
-            onClick={() => dispatch({ type: 'TOGGLE_EMERGENCY', emergency: 'clear-text' })}
-            title="Keep theme background, hide words (C)"
+            <button
+              type="button"
+              className="transport-btn"
+              onClick={() => {
+                setLiveVideoEnded(false);
+                dispatch({ type: 'RESTART_MEDIA' });
+              }}
+              title={`Restart current song, video, or slide deck from the beginning${
+                shortcuts.enabled && shortcuts.restartMedia ? ` (${shortcuts.restartMedia})` : ''
+              }`}
+            >
+              <RotateCcw size={14} />
+              <span>Restart</span>
+              {shortcuts.enabled && shortcuts.restartMedia && <kbd>{shortcuts.restartMedia}</kbd>}
+            </button>
+
+            <button
+              type="button"
+              className={`transport-btn ${
+                state.choirClickerEnabled ? 'transport-btn--clicker-active' : ''
+              }`}
+              onClick={(e) => {
+                e.currentTarget.blur();
+                dispatch({ type: 'TOGGLE_CHOIR_CLICKER' });
+              }}
+              title={`Allow wireless presentation clicker for the entire service (advances all slides across every part; Space stays Play/Pause; Choir video & music stay uninterrupted)${
+                shortcuts.enabled && shortcuts.toggleClicker ? ` (${shortcuts.toggleClicker})` : ''
+              }`}
+            >
+              <Radio size={14} />
+              <span>{state.choirClickerEnabled ? 'Clicker ON' : 'Clicker'}</span>
+              {shortcuts.enabled && shortcuts.toggleClicker && <kbd>{shortcuts.toggleClicker}</kbd>}
+            </button>
+          </div>
+
+          <div
+            className="bottom-group bottom-group--emergency"
+            role="group"
+            aria-label="Live screen controls and emergency overrides"
           >
-            <Eraser size={14} />
-            <span>CLEAR TEXT</span>
-            <kbd>C</kbd>
-          </button>
+            <button
+              type="button"
+              className={`emergency-btn emergency-btn--freeze ${
+                isTvFrozen ? 'emergency-btn--active' : ''
+              }`}
+              onClick={(e) => {
+                e.currentTarget.blur();
+                toggleFreezeTv();
+              }}
+              title={`Freeze congregation TV on the current slide while you edit or search privately${
+                shortcuts.enabled && shortcuts.freezeTv ? ` (${shortcuts.freezeTv})` : ''
+              }`}
+            >
+              <Snowflake size={14} />
+              <span>{isTvFrozen ? 'FROZEN' : 'FREEZE TV'}</span>
+              {shortcuts.enabled && shortcuts.freezeTv && <kbd>{shortcuts.freezeTv}</kbd>}
+            </button>
+
+            {state.emergency !== 'none' && (
+              <button
+                type="button"
+                className="emergency-btn emergency-btn--resume"
+                onClick={() => dispatch({ type: 'CLEAR_EMERGENCY' })}
+                title="Exit Black/Logo/Clear Text and return immediately to your live screen"
+              >
+                <span>RESUME LIVE</span>
+              </button>
+            )}
+
+            <button
+              type="button"
+              className={`emergency-btn emergency-btn--black ${
+                state.emergency === 'black' ? 'emergency-btn--active' : ''
+              }`}
+              onClick={() => dispatch({ type: 'TOGGLE_EMERGENCY', emergency: 'black' })}
+              title="Blank screens to pure black (B)"
+            >
+              <ShieldAlert size={14} />
+              <span>BLACK</span>
+              <kbd>{shortcuts.enabled && shortcuts.black ? shortcuts.black : 'B'}</kbd>
+            </button>
+
+            <button
+              type="button"
+              className={`emergency-btn emergency-btn--logo ${
+                state.emergency === 'logo' ? 'emergency-btn--active' : ''
+              }`}
+              onClick={() => dispatch({ type: 'TOGGLE_EMERGENCY', emergency: 'logo' })}
+              title="Show church name and theme background (L)"
+            >
+              <span>LOGO</span>
+              <kbd>{shortcuts.enabled && shortcuts.logo ? shortcuts.logo : 'L'}</kbd>
+            </button>
+
+            <button
+              type="button"
+              className={`emergency-btn emergency-btn--clear ${
+                state.emergency === 'clear-text' ? 'emergency-btn--active' : ''
+              }`}
+              onClick={() => dispatch({ type: 'TOGGLE_EMERGENCY', emergency: 'clear-text' })}
+              title="Keep theme background, hide words (C)"
+            >
+              <Eraser size={14} />
+              <span>CLEAR</span>
+              <kbd>{shortcuts.enabled && shortcuts.clearText ? shortcuts.clearText : 'C'}</kbd>
+            </button>
+          </div>
         </div>
       </footer>
 
@@ -5595,23 +5920,64 @@ const PHONE_AUDIO_SINK_ID = '__phone_remote__';
       {bibleModalState.open && (
         <BiblePanelModal
           initialQuery={bibleModalState.initialQuery}
-          onAddToService={(item) =>
-            dispatch({
-              type: 'ADD_ITEM',
-              item,
-              selectImmediately: true,
-              attachToProgramPartId: selectedProgramCard?.id ?? null,
+          targetSlot={bibleModalState.targetSlot ?? null}
+          defaultResponsiveReading={Boolean(bibleModalState.defaultResponsiveReading)}
+          onAddToService={(item) => {
+            const slot = bibleModalState.targetSlot;
+            if (slot) {
+              const prefix = getSlotTitlePrefix(slot.id);
+              dispatch({
+                type: 'UPDATE_ITEM',
+                itemId: slot.id,
+                patch: {
+                  title: prefix ? `${prefix}: ${item.title}` : item.title,
+                  subtitle: item.subtitle,
+                  bibleMeta: item.bibleMeta,
+                  slides: item.slides,
+                },
+              });
+              dispatch({ type: 'PREVIEW_SLIDE', itemId: slot.id, slideIndex: 0 });
+            } else {
+              dispatch({
+                type: 'ADD_ITEM',
+                item,
+                selectImmediately: true,
+                attachToProgramPartId: selectedProgramCard?.id ?? null,
+              });
+            }
+          }}
+          onSendLiveNow={(item) => {
+            const slot = bibleModalState.targetSlot;
+            if (slot) {
+              const prefix = getSlotTitlePrefix(slot.id);
+              dispatch({
+                type: 'UPDATE_ITEM',
+                itemId: slot.id,
+                patch: {
+                  title: prefix ? `${prefix}: ${item.title}` : item.title,
+                  subtitle: item.subtitle,
+                  bibleMeta: item.bibleMeta,
+                  slides: item.slides,
+                },
+              });
+              dispatch({ type: 'GO_LIVE', itemId: slot.id, slideIndex: 0 });
+            } else {
+              dispatch({
+                type: 'ADD_ITEM',
+                item,
+                selectImmediately: true,
+                goLiveImmediately: true,
+              });
+            }
+          }}
+          onClose={() =>
+            setBibleModalState({
+              open: false,
+              initialQuery: '',
+              targetSlot: null,
+              defaultResponsiveReading: false,
             })
           }
-          onSendLiveNow={(item) =>
-            dispatch({
-              type: 'ADD_ITEM',
-              item,
-              selectImmediately: true,
-              goLiveImmediately: true,
-            })
-          }
-          onClose={() => setBibleModalState((prev) => ({ ...prev, open: false }))}
         />
       )}
 

@@ -71,11 +71,11 @@ export const INITIAL_CHURCH_PROGRAM: ProgramPart[] = [
     id: 'prog-responsive-reading',
     name: 'Responsive Reading',
     leader: 'Leader & Congregation',
-    linkedItemId: null,
+    linkedItemId: 'svc-responsive-reading',
     preferredMode: 'same',
     fallbackHeading: 'Responsive Reading',
     fallbackSubtext: 'Leader & Congregation',
-    stageNotes: 'Display responsive reading scripture or holding card after Hymn 2.',
+    stageNotes: 'Display responsive reading scripture (Leader, Congregation, All Together) after Hymn 2.',
   },
   {
     id: 'prog-pastoral-prayer',

@@ -23,6 +23,13 @@ export const INITIAL_SERVICE_ITEMS: ServiceItem[] = [
     slides: [],
   },
   {
+    id: 'svc-responsive-reading',
+    title: 'Responsive Reading',
+    subtitle: 'Choose passage from Bible · Leader & Congregation',
+    type: 'scripture',
+    slides: [],
+  },
+  {
     id: 'svc-choir',
     title: 'Choir',
     subtitle: 'TV: Add choir lyrics · Monitor: Attach choir video',

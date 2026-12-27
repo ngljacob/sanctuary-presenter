@@ -180,6 +180,8 @@ export interface DualBibleColumns {
   rightLines: string[];
 }
 
+export type ReaderRole = 'leader' | 'congregation' | 'all';
+
 export interface Slide {
   id: string;
   label: string;
@@ -188,6 +190,8 @@ export interface Slide {
   footer?: string;
   stageNotes?: string;
   choirCue?: ChoirCue;
+  /** Optional Responsive Reading cue shown on TV & Monitor (Leader / Congregation / All Together) */
+  readerRole?: ReaderRole;
   /** Marks a dedicated title cover slide (e.g. Hymn Title on page 1) */
   isTitleSlide?: boolean;
   /** Optional Canva-style per-slide typography & color overrides */
@@ -325,6 +329,7 @@ export interface ShortcutPreferences {
   mute?: string;
   restartMedia?: string;
   toggleClicker?: string;
+  freezeTv?: string;
 }
 
 export interface CountdownState {

@@ -253,6 +253,46 @@ export function loadPersistedPresentationState(): PresentationState {
         // ignore storage quota errors
       }
     }
+
+    // One-time migration: add "Responsive Reading" to Service Order right after "Hymn 2"
+    // and link the Church Program "Responsive Reading" part to it if unlinked.
+    const SVC_RESPONSIVE_MIGRATION_KEY = 'sanctuary:migrated-svc-responsive-reading-v1';
+    let rawItems = saved.items;
+    const hasSvcResponsive = rawItems.some(
+      (i) =>
+        i.id === 'svc-responsive-reading' ||
+        i.title.trim().toLowerCase().startsWith('responsive reading')
+    );
+    if (!hasSvcResponsive && !window.localStorage.getItem(SVC_RESPONSIVE_MIGRATION_KEY)) {
+      const responsiveItemDefault = fallback.items.find((i) => i.id === 'svc-responsive-reading');
+      if (responsiveItemDefault) {
+        const hymn2ItemIdx = rawItems.findIndex(
+          (i) => i.id === 'svc-hymn-2' || i.title.trim().toLowerCase().startsWith('hymn 2')
+        );
+        if (hymn2ItemIdx >= 0) {
+          rawItems = [
+            ...rawItems.slice(0, hymn2ItemIdx + 1),
+            { ...responsiveItemDefault },
+            ...rawItems.slice(hymn2ItemIdx + 1),
+          ];
+        } else {
+          rawItems = [...rawItems, { ...responsiveItemDefault }];
+        }
+        program = program.map((p) =>
+          (p.id === 'prog-responsive-reading' ||
+            p.name.trim().toLowerCase() === 'responsive reading') &&
+          !p.linkedItemId
+            ? { ...p, linkedItemId: 'svc-responsive-reading' }
+            : p
+        );
+      }
+      try {
+        window.localStorage.setItem(SVC_RESPONSIVE_MIGRATION_KEY, '1');
+      } catch {
+        // ignore storage quota errors
+      }
+    }
+
     const savedName =
       typeof saved.churchName === 'string' &&
       saved.churchName !== 'Grace Community Church'
@@ -263,7 +303,7 @@ export function loadPersistedPresentationState(): PresentationState {
 
     // Cleanly remove the old unmodified "Holy, Holy, Holy" choir preset (keeping any uploaded
     // choir video!) and ensure saved hymns with slides have a Title cover slide on page 1.
-    const migratedItems = saved.items.map((rawItem) => {
+    const migratedItems = rawItems.map((rawItem) => {
       const item: ServiceItem = needsInitialFooterClear
         ? {
             ...rawItem,

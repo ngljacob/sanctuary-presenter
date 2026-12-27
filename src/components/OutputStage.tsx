@@ -415,7 +415,7 @@ const CongregationSlideView: React.FC<{
   const [domFitScale, setDomFitScale] = useState(1);
 
   const slideContentKey = slide
-    ? `${slide.id}|${slide.heading ?? ''}|${slide.lines.join('\n')}|${
+    ? `${slide.id}|${slide.readerRole ?? ''}|${slide.heading ?? ''}|${slide.lines.join('\n')}|${
         slide.dualColumns
           ? `${slide.dualColumns.leftLines.join('\n')}|${slide.dualColumns.rightLines.join('\n')}`
           : ''
@@ -616,6 +616,25 @@ const CongregationSlideView: React.FC<{
             </div>
           )}
 
+          {slide.readerRole && (
+            <div
+              className={`stage-reader-pill stage-reader-pill--${slide.readerRole}`}
+              aria-label={`Reader: ${
+                slide.readerRole === 'leader'
+                  ? 'Leader'
+                  : slide.readerRole === 'congregation'
+                    ? 'Congregation'
+                    : 'All Together'
+              }`}
+            >
+              {slide.readerRole === 'leader'
+                ? 'LEADER'
+                : slide.readerRole === 'congregation'
+                  ? 'CONGREGATION'
+                  : 'ALL TOGETHER'}
+            </div>
+          )}
+
           {slide.heading && (
             <div
               className={`stage-heading ${slide.isTitleSlide ? 'stage-heading--title-cover' : ''}`}
@@ -789,6 +808,15 @@ const StageDisplayView: React.FC<{
               </div>
             ) : (
               <div className="stage-sd-current-text">
+                {slide.readerRole && (
+                  <div className={`stage-reader-pill stage-reader-pill--${slide.readerRole} stage-reader-pill--sd`}>
+                    {slide.readerRole === 'leader'
+                      ? 'LEADER'
+                      : slide.readerRole === 'congregation'
+                        ? 'CONGREGATION'
+                        : 'ALL TOGETHER'}
+                  </div>
+                )}
                 {slide.heading && <div className="stage-sd-heading">{slide.heading}</div>}
                 {slide.lines.map((line, i) => (
                   <p key={i} className="stage-sd-line">

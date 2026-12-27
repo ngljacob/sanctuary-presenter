@@ -56,6 +56,7 @@ export const DEFAULT_SHORTCUTS: ShortcutPreferences = {
   mute: 'U',
   restartMedia: 'R',
   toggleClicker: 'K',
+  freezeTv: 'F',
 };
 
 interface ChurchToolsModalProps {
@@ -99,6 +100,7 @@ const SHORTCUT_FIELDS: Array<{
   { key: 'mute', label: 'Mute / Unmute Audio', desc: 'Instantly mute or unmute video and music playback' },
   { key: 'restartMedia', label: 'Restart Song / Slides / Video', desc: 'Jump back to Slide 1 and replay the current music or video from 0:00' },
   { key: 'toggleClicker', label: 'Allow Clicker (Entire Service)', desc: 'Toggle wireless clicker control for all slides, hymns, scripture, choir, and message PPTs' },
+  { key: 'freezeTv', label: 'Freeze / Hold TV Screen', desc: 'Lock the congregation TV on the current slide while you edit or search privately' },
 ];
 
 export const ChurchToolsModal: React.FC<ChurchToolsModalProps> = ({
