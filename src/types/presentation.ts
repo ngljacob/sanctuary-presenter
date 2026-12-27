@@ -258,6 +258,12 @@ export interface SlideRef {
   slideIndex: number;
 }
 
+export interface SongLeaderCue {
+  tone: 'info' | 'neutral' | 'heads-up' | 'last-verse' | 'ending';
+  badge: string;
+  detail: string;
+}
+
 export interface ResolvedSlide {
   itemId: string;
   itemTitle: string;
@@ -266,6 +272,7 @@ export interface ResolvedSlide {
   slideIndex: number;
   totalSlides: number;
   slide: Slide;
+  songLeaderCue?: SongLeaderCue;
   keySignature?: string;
   author?: string;
   videoUrl?: string;

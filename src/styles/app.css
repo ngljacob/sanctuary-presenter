@@ -8419,6 +8419,82 @@ html[data-ui-theme='pink'] .scanner-success-bar {
   opacity: 0.92;
 }
 
+/* Monitor-Only Song Leader Cue Bar (never shown on TV) */
+.stage-song-leader-cue {
+  position: absolute;
+  bottom: 2.2cqh;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 38;
+  max-width: 92%;
+  display: inline-flex;
+  align-items: center;
+  gap: 1.4cqw;
+  padding: 0.9cqh 1.8cqw;
+  border-radius: 999px;
+  backdrop-filter: blur(8px);
+  box-shadow: 0 6px 22px rgba(0, 0, 0, 0.45);
+  border: 1.5px solid rgba(255, 255, 255, 0.22);
+  background: rgba(15, 19, 28, 0.86);
+  color: #f8fafc;
+  font-family: var(--font-ui);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+}
+
+.stage-song-leader-badge {
+  font-size: 2.1cqw;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  padding: 0.35cqh 1.1cqw;
+  border-radius: 999px;
+  background: rgba(59, 130, 246, 0.28);
+  color: #bfdbfe;
+  flex-shrink: 0;
+}
+
+.stage-song-leader-detail {
+  font-size: 1.85cqw;
+  font-weight: 600;
+  color: #e2e8f0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.stage-song-leader-cue--heads-up {
+  border-color: rgba(245, 158, 11, 0.72);
+  background: rgba(45, 28, 8, 0.9);
+}
+
+.stage-song-leader-cue--heads-up .stage-song-leader-badge {
+  background: #f59e0b;
+  color: #1c1205;
+}
+
+.stage-song-leader-cue--last-verse {
+  border-color: rgba(251, 146, 60, 0.95);
+  background: rgba(124, 24, 18, 0.94);
+  box-shadow: 0 0 26px rgba(249, 115, 22, 0.55);
+}
+
+.stage-song-leader-cue--last-verse .stage-song-leader-badge {
+  background: #fb923c;
+  color: #1c0a04;
+}
+
+.stage-song-leader-cue--ending {
+  border-color: rgba(52, 211, 153, 0.85);
+  background: rgba(10, 46, 36, 0.92);
+}
+
+.stage-song-leader-cue--ending .stage-song-leader-badge {
+  background: #34d399;
+  color: #04221a;
+}
+
 .stage-monitor-alert-banner {
   position: absolute;
   top: 0;

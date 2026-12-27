@@ -6,6 +6,7 @@ import {
   LiveOutputSnapshot,
   OutputRole,
   ResolvedSlide,
+  SongLeaderCue,
   StageAlertState,
   VideoSeekCommand,
   ViewerAdjustments,
@@ -36,6 +37,25 @@ const StageAlertBanner: React.FC<{ alert?: StageAlertState | null }> = ({ alert 
     <div className="stage-monitor-alert-banner" role="status">
       <span className="stage-monitor-alert-pill">STAGE ALERT</span>
       <span className="stage-monitor-alert-text">{alert.text}</span>
+    </div>
+  );
+};
+
+/**
+ * Monitor-only Song Leader signal bar (never shown on Congregation TV).
+ * Announces verse count at song start ("3 VERSES ONLY") and gives a prominent
+ * "LAST VERSE" / "FINAL CHORUS" signal so the song leader always knows where the hymn is.
+ */
+const SongLeaderCueBar: React.FC<{ cue?: SongLeaderCue }> = ({ cue }) => {
+  if (!cue) return null;
+  return (
+    <div
+      className={`stage-song-leader-cue stage-song-leader-cue--${cue.tone}`}
+      role="status"
+      aria-label="Song leader cue"
+    >
+      <span className="stage-song-leader-badge">{cue.badge}</span>
+      {cue.detail && <span className="stage-song-leader-detail">{cue.detail}</span>}
     </div>
   );
 };
@@ -1020,6 +1040,7 @@ export const OutputStage: React.FC<OutputStageProps> = ({
       <div className="stage-viewport">
         <StageDisplayView resolved={snapshot.tvSlide} nextSlide={snapshot.nextSlide} />
         <StageAlertBanner alert={snapshot.stageAlert} />
+        <SongLeaderCueBar cue={snapshot.tvSlide?.songLeaderCue} />
       </div>
     );
   }
@@ -1075,6 +1096,7 @@ export const OutputStage: React.FC<OutputStageProps> = ({
           viewerAdjust={snapshot.viewerAdjust}
         />
         <StageAlertBanner alert={snapshot.stageAlert} />
+        <SongLeaderCueBar cue={snapshot.monitorSlide?.songLeaderCue} />
       </div>
     );
   }
@@ -1110,6 +1132,7 @@ export const OutputStage: React.FC<OutputStageProps> = ({
         viewerAdjust={snapshot.viewerAdjust}
       />
       <StageAlertBanner alert={snapshot.stageAlert} />
+      <SongLeaderCueBar cue={snapshot.tvSlide?.songLeaderCue} />
     </div>
   );
 };

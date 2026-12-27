@@ -1,5 +1,6 @@
 import { INITIAL_CHURCH_PROGRAM } from '../data/sampleProgram';
 import { INITIAL_SERVICE_ITEMS } from '../data/sampleService';
+import { computeSongLeaderCue } from '../lib/songLeaderCue';
 import { localizeReferenceToHiligaynon } from '../lib/bibleEngine';
 import { extractCleanSongTitleFromFilename } from '../lib/lyricsSlideBuilder';
 import {
@@ -621,6 +622,13 @@ export function resolveSlideRef(
     };
   }
   const safeIndex = Math.max(0, Math.min(ref.slideIndex, item.slides.length - 1));
+  const linkedProgIdx = program.findIndex((p) => p.linkedItemId === item.id);
+  const nextProgramLabel =
+    linkedProgIdx >= 0 && linkedProgIdx + 1 < program.length
+      ? program[linkedProgIdx + 1].name
+      : undefined;
+  const songLeaderCue = computeSongLeaderCue(item, safeIndex, nextProgramLabel);
+
   return {
     itemId: item.id,
     itemTitle: item.title,
@@ -629,6 +637,7 @@ export function resolveSlideRef(
     slideIndex: safeIndex,
     totalSlides: item.slides.length,
     slide: item.slides[safeIndex],
+    songLeaderCue,
     keySignature: item.keySignature,
     author: item.author,
     videoUrl: item.videoUrl,
