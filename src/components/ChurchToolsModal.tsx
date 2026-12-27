@@ -54,6 +54,8 @@ export const DEFAULT_SHORTCUTS: ShortcutPreferences = {
   openAlert: 'M',
   clearAlert: 'X',
   mute: 'U',
+  volumeUp: ']',
+  volumeDown: '[',
   restartMedia: 'R',
   toggleClicker: 'K',
   freezeTv: 'F',
@@ -98,6 +100,8 @@ const SHORTCUT_FIELDS: Array<{
   { key: 'openAlert', label: 'Open Stage Alert', desc: 'Open private Monitor stage alert composer' },
   { key: 'clearAlert', label: 'Clear Stage Alert', desc: 'Dismiss private Monitor stage alert immediately' },
   { key: 'mute', label: 'Mute / Unmute Audio', desc: 'Instantly mute or unmute video and music playback' },
+  { key: 'volumeUp', label: 'Volume Up (+5%)', desc: 'Increase speaker / phone audio volume (also Ctrl + ↑)' },
+  { key: 'volumeDown', label: 'Volume Down (−5%)', desc: 'Decrease speaker / phone audio volume (also Ctrl + ↓)' },
   { key: 'restartMedia', label: 'Restart Song / Slides / Video', desc: 'Jump back to Slide 1 and replay the current music or video from 0:00' },
   { key: 'toggleClicker', label: 'Allow Clicker (Entire Service)', desc: 'Toggle wireless clicker control for all slides, hymns, scripture, choir, and message PPTs' },
   { key: 'freezeTv', label: 'Freeze / Hold TV Screen', desc: 'Lock the congregation TV on the current slide while you edit or search privately' },
@@ -969,6 +973,9 @@ export const ChurchToolsModal: React.FC<ChurchToolsModalProps> = ({
                   <span><kbd>Space</kbd> Play / Pause</span>
                   <span><kbd>Enter</kbd> Send Live</span>
                   <span><kbd>Ctrl+F</kbd> Quick Search</span>
+                  <span><kbd>Ctrl++</kbd> / <kbd>Ctrl+-</kbd> Live Text Size</span>
+                  <span><kbd>Ctrl+0</kbd> Reset Text Size</span>
+                  <span><kbd>Ctrl+↑</kbd> / <kbd>Ctrl+↓</kbd> Volume</span>
                   <span><kbd>Ctrl+Z</kbd> / <kbd>Ctrl+Y</kbd> Undo / Redo</span>
                   <span><kbd>Esc</kbd> Close Modal</span>
                 </div>

@@ -555,6 +555,31 @@ const PHONE_AUDIO_SINK_ID = '__phone_remote__';
     }
   }, [liveTvKey, countdown.active, announcementLoop.active]);
 
+  // Auto-scroll the active live slide card & active Church Program / Service Order row into view
+  // across ALL parts of the service (Hymns, Responsive Reading, Choir, Scripture, Message PPT, etc.)
+  useEffect(() => {
+    if (!state.liveTv) return;
+    const rafId = window.requestAnimationFrame(() => {
+      const root = workspaceRef.current;
+      if (!root) return;
+      const liveCard = root.querySelector<HTMLElement>('.slide-card--live-tv');
+      if (liveCard) {
+        liveCard.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' });
+      }
+      const liveProgramRow = root.querySelector<HTMLElement>(
+        '.program-item--live, .program-item--selected'
+      );
+      if (liveProgramRow) {
+        liveProgramRow.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      }
+      const liveServiceRow = root.querySelector<HTMLElement>('.service-item--active');
+      if (liveServiceRow) {
+        liveServiceRow.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      }
+    });
+    return () => window.cancelAnimationFrame(rafId);
+  }, [liveTvKey, state.selectedItemId]);
+
   // Determine whether center panel is viewing an unlinked Program Holding Card or a Service Item
   const selectedProgramCardId = useMemo(
     () => parseProgramPartId(state.selectedItemId),
@@ -1245,6 +1270,38 @@ const PHONE_AUDIO_SINK_ID = '__phone_remote__';
         return;
       }
 
+      // Live Text Size shortcuts: Ctrl + / Ctrl - / Ctrl 0 (also prevents unintended browser zoom)
+      if ((e.ctrlKey || e.metaKey) && !isTyping) {
+        if (e.key === '+' || e.key === '=' || e.code === 'NumpadAdd') {
+          e.preventDefault();
+          handleAdjustTextScale(5);
+          return;
+        }
+        if (e.key === '-' || e.key === '_' || e.code === 'NumpadSubtract') {
+          e.preventDefault();
+          handleAdjustTextScale(-5);
+          return;
+        }
+        if (e.key === '0' || e.code === 'Numpad0') {
+          e.preventDefault();
+          handleResetTextScale();
+          return;
+        }
+        if (e.key === 'ArrowUp') {
+          e.preventDefault();
+          const nextVol = Math.min(100, (state.isMuted ? 0 : state.volume) + 5);
+          if (state.isMuted) dispatch({ type: 'TOGGLE_MUTE' });
+          dispatch({ type: 'SET_VOLUME', volume: nextVol });
+          return;
+        }
+        if (e.key === 'ArrowDown') {
+          e.preventDefault();
+          const nextVol = Math.max(0, state.volume - 5);
+          dispatch({ type: 'SET_VOLUME', volume: nextVol });
+          return;
+        }
+      }
+
       if (e.key === 'Escape') {
         if (themePickerTarget) setThemePickerTarget(null);
         if (showDisplaySettings) setShowDisplaySettings(false);
@@ -1391,6 +1448,15 @@ const PHONE_AUDIO_SINK_ID = '__phone_remote__';
       } else if (shortcuts.mute && upperKey === shortcuts.mute.toUpperCase()) {
         e.preventDefault();
         dispatch({ type: 'TOGGLE_MUTE' });
+      } else if (shortcuts.volumeUp && upperKey === shortcuts.volumeUp.toUpperCase()) {
+        e.preventDefault();
+        const nextVol = Math.min(100, (state.isMuted ? 0 : state.volume) + 5);
+        if (state.isMuted) dispatch({ type: 'TOGGLE_MUTE' });
+        dispatch({ type: 'SET_VOLUME', volume: nextVol });
+      } else if (shortcuts.volumeDown && upperKey === shortcuts.volumeDown.toUpperCase()) {
+        e.preventDefault();
+        const nextVol = Math.max(0, state.volume - 5);
+        dispatch({ type: 'SET_VOLUME', volume: nextVol });
       } else if (shortcuts.restartMedia && upperKey === shortcuts.restartMedia.toUpperCase()) {
         e.preventDefault();
         setLiveVideoEnded(false);
@@ -1429,6 +1495,9 @@ const PHONE_AUDIO_SINK_ID = '__phone_remote__';
     openResourceTab,
     searchQuery,
     state.choirClickerEnabled,
+    state.viewerAdjust.textScale,
+    state.volume,
+    state.isMuted,
   ]);
 
   // Quick search results across Program, Service Order, and built-in library
@@ -5495,7 +5564,7 @@ const PHONE_AUDIO_SINK_ID = '__phone_remote__';
                 className="text-scale-btn"
                 onClick={() => handleAdjustTextScale(-5)}
                 disabled={state.viewerAdjust.textScale <= 80}
-                title="Decrease live lyrics & Bible text size (-5%)"
+                title="Decrease live lyrics & Bible text size (-5%) · Shortcut: Ctrl + -"
               >
                 A−
               </button>
@@ -5503,7 +5572,7 @@ const PHONE_AUDIO_SINK_ID = '__phone_remote__';
                 type="button"
                 className="text-scale-value"
                 onClick={handleResetTextScale}
-                title="Live screen text scale — click to reset to 100%"
+                title="Live screen text scale — click or press Ctrl + 0 to reset to 100%"
               >
                 {state.viewerAdjust.textScale}%
               </button>
@@ -5512,7 +5581,7 @@ const PHONE_AUDIO_SINK_ID = '__phone_remote__';
                 className="text-scale-btn"
                 onClick={() => handleAdjustTextScale(5)}
                 disabled={state.viewerAdjust.textScale >= 140}
-                title="Increase live lyrics & Bible text size (+5%)"
+                title="Increase live lyrics & Bible text size (+5%) · Shortcut: Ctrl + +"
               >
                 A+
               </button>
@@ -5553,6 +5622,11 @@ const PHONE_AUDIO_SINK_ID = '__phone_remote__';
               max={100}
               value={state.isMuted ? 0 : state.volume}
               onChange={(e) => dispatch({ type: 'SET_VOLUME', volume: Number(e.target.value) })}
+              title={`Master Volume (${state.isMuted ? 'Muted' : `${state.volume}%`}) · Shortcuts: Ctrl+↑ / Ctrl+↓${
+                shortcuts.enabled && shortcuts.volumeDown && shortcuts.volumeUp
+                  ? ` or ${shortcuts.volumeDown} / ${shortcuts.volumeUp}`
+                  : ''
+              }`}
               aria-label="Master Volume"
             />
             <select
@@ -5564,7 +5638,7 @@ const PHONE_AUDIO_SINK_ID = '__phone_remote__';
             >
               <option value="">Laptop Sound (Default)</option>
               <option value={PHONE_AUDIO_SINK_ID}>
-                Phone Speaker / Earphone (Connected Phone)
+                Phone Speaker / Earphone
               </option>
               {audioOutputs
                 .filter((d) => d.deviceId !== 'default')

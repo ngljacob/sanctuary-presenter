@@ -327,6 +327,8 @@ export interface ShortcutPreferences {
   openAlert: string;
   clearAlert: string;
   mute?: string;
+  volumeUp?: string;
+  volumeDown?: string;
   restartMedia?: string;
   toggleClicker?: string;
   freezeTv?: string;

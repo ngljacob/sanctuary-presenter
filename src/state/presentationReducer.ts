@@ -993,15 +993,23 @@ function applyGoLive(
     }
   }
 
-  // Track mid-sermon / mid-presentation Bible verse interrupts so pressing Next after the last
-  // slide of the added verse automatically jumps straight back to where the pastor left off!
+  // Track mid-sermon / mid-presentation ad-hoc Bible verse interrupts so pressing Next after the last
+  // slide of an added verse automatically jumps straight back to where the pastor left off.
+  // Scheduled program scripture parts (like Responsive Reading linked in the Church Program)
+  // must NEVER trigger an interrupt return — pressing Next always advances forward to the next part!
   let nextResumeAfterInterrupt = state.resumeAfterInterrupt;
   if (target === 'tv' || target === 'both') {
     const prevTv = state.liveTv;
+    const isScheduledProgramScripture =
+      Boolean(liveItem) &&
+      (liveItem!.id === 'svc-responsive-reading' ||
+        /responsive\s+reading/i.test(liveItem!.title) ||
+        state.program.some((p) => p.linkedItemId === liveItem!.id));
+
     if (prevTv && ref.itemId === prevTv.itemId) {
       // Stepping slides within the same item keeps the saved return point
       nextResumeAfterInterrupt = state.resumeAfterInterrupt;
-    } else if (liveItem?.type === 'scripture' && prevTv) {
+    } else if (liveItem?.type === 'scripture' && !isScheduledProgramScripture && prevTv) {
       if (
         state.resumeAfterInterrupt &&
         state.resumeAfterInterrupt.interruptItemId === prevTv.itemId
@@ -1019,7 +1027,7 @@ function applyGoLive(
           : null;
       }
     } else {
-      // Returned to the Message or moved to another non-scripture part -> clear interrupt
+      // Returned to the Message or moved to another scheduled part -> clear interrupt
       nextResumeAfterInterrupt = null;
     }
   }

@@ -1503,7 +1503,8 @@ html[data-ui-theme='pink'] .transport-btn--muted {
 }
 
 .audio-output-select {
-  max-width: 175px;
+  min-width: 195px;
+  max-width: 245px;
   height: 28px;
   padding: 0 8px;
   border-radius: 6px;

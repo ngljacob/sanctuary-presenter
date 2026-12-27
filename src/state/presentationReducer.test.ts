@@ -595,4 +595,50 @@ describe('presentationReducer (Stage 1 core behavior)', () => {
     expect(state.liveTv).toEqual({ itemId: messageId, slideIndex: 3 });
     expect(state.resumeAfterInterrupt).toBeNull();
   });
+
+  it('Responsive Reading advances forward to Pastoral Prayer on Next and steps back to Hymn 2 on Prev', () => {
+    let state = createInitialPresentationState();
+    // Populate Hymn 2 and Responsive Reading with slides
+    state = presentationReducer(state, {
+      type: 'UPDATE_ITEM',
+      itemId: 'svc-hymn-2',
+      patch: {
+        slides: [{ id: 'h2-1', label: 'V1', lines: ['Hymn 2 verse 1'] }],
+      },
+    });
+    state = presentationReducer(state, {
+      type: 'UPDATE_ITEM',
+      itemId: 'svc-responsive-reading',
+      patch: {
+        title: 'Responsive Reading: Psalm 23:1-2 (KJV)',
+        slides: [
+          { id: 'rr-1', label: '23:1', heading: 'Psalm 23:1', lines: ['The LORD is my shepherd'], readerRole: 'leader' },
+          { id: 'rr-2', label: '23:2', heading: 'Psalm 23:2', lines: ['He maketh me to lie down'], readerRole: 'all' },
+        ],
+      },
+    });
+
+    // Go live on Hymn 2, then press Next -> enters Responsive Reading slide 1 (NOT a mid-sermon interrupt!)
+    state = presentationReducer(state, { type: 'GO_LIVE', itemId: 'svc-hymn-2', slideIndex: 0 });
+    state = presentationReducer(state, { type: 'NEXT_SLIDE' });
+    expect(state.liveTv).toEqual({ itemId: 'svc-responsive-reading', slideIndex: 0 });
+    expect(state.resumeAfterInterrupt).toBeNull();
+
+    // Press Next -> Responsive Reading slide 2
+    state = presentationReducer(state, { type: 'NEXT_SLIDE' });
+    expect(state.liveTv).toEqual({ itemId: 'svc-responsive-reading', slideIndex: 1 });
+
+    // Press Next after last Responsive Reading slide -> moves FORWARD to Pastoral Prayer (never back to Hymn 2!)
+    state = presentationReducer(state, { type: 'NEXT_SLIDE' });
+    expect(state.liveTv).toEqual({ itemId: 'program:prog-pastoral-prayer', slideIndex: 0 });
+
+    // Press Prev from Pastoral Prayer -> steps back to Responsive Reading
+    state = presentationReducer(state, { type: 'PREV_SLIDE' });
+    expect(state.liveTv?.itemId).toBe('svc-responsive-reading');
+
+    // Step Prev back to Slide 0 and then Prev again -> steps back to Hymn 2
+    state = presentationReducer(state, { type: 'GO_LIVE', itemId: 'svc-responsive-reading', slideIndex: 0 });
+    state = presentationReducer(state, { type: 'PREV_SLIDE' });
+    expect(state.liveTv).toEqual({ itemId: 'svc-hymn-2', slideIndex: 0 });
+  });
 });
