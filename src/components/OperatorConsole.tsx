@@ -1241,7 +1241,6 @@ const PHONE_AUDIO_SINK_ID = '__phone_remote__';
           e.key === 'ArrowRight' ||
           e.key === 'PageDown' ||
           e.key === 'ArrowDown' ||
-          e.key === ' ' ||
           e.key === 'Enter'
         ) {
           e.preventDefault();
@@ -1285,10 +1284,11 @@ const PHONE_AUDIO_SINK_ID = '__phone_remote__';
       if (e.key === ' ') {
         e.preventDefault();
         const isAtVideoEnd =
-          liveVideoEnded ||
-          (Boolean(snapshot.tvSlide?.videoUrl) &&
-            liveVideoProgress.duration > 0 &&
-            liveVideoProgress.current >= liveVideoProgress.duration - 0.5);
+          !choirClickerLive &&
+          (liveVideoEnded ||
+            (Boolean(snapshot.tvSlide?.videoUrl) &&
+              liveVideoProgress.duration > 0 &&
+              liveVideoProgress.current >= liveVideoProgress.duration - 0.5));
         if (isAtVideoEnd) {
           setLiveVideoEnded(false);
           dispatch({ type: 'NEXT_SLIDE' });
