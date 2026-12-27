@@ -5234,8 +5234,8 @@ const PHONE_AUDIO_SINK_ID = '__phone_remote__';
             onClick={() => dispatch({ type: 'PREV_SLIDE' })}
             title="Previous slide (Left Arrow)"
           >
-            <ChevronLeft size={16} />
-            <span>Previous</span>
+            <ChevronLeft size={15} />
+            <span>Prev</span>
           </button>
 
           <button
@@ -5294,8 +5294,9 @@ const PHONE_AUDIO_SINK_ID = '__phone_remote__';
         <div className="bottom-group bottom-group--audio">
           <button
             type="button"
-            className={`btn btn--xs ${state.isMuted ? 'btn--danger' : 'btn--secondary'}`}
-            style={{ gap: 5, padding: '0 9px', height: 30, whiteSpace: 'nowrap' }}
+            className={`transport-btn transport-btn--mute ${
+              state.isMuted ? 'transport-btn--muted' : ''
+            }`}
             onClick={() => dispatch({ type: 'TOGGLE_MUTE' })}
             title={
               state.isMuted

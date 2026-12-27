@@ -1317,35 +1317,56 @@ body.is-resizing-row * {
    =========================== */
 
 .bottom-bar {
-  height: 58px;
+  min-height: 52px;
+  height: auto;
   flex-shrink: 0;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  padding: 0 14px;
+  gap: 8px;
+  padding: 7px 10px;
   background: var(--bg-panel);
   border-top: 1px solid var(--border-subtle);
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: thin;
+}
+
+.bottom-bar::-webkit-scrollbar {
+  height: 5px;
+}
+
+.bottom-bar::-webkit-scrollbar-thumb {
+  background: var(--border-strong);
+  border-radius: 999px;
 }
 
 .bottom-group {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.bottom-group + .bottom-group {
+  padding-left: 8px;
+  border-left: 1px solid var(--border-subtle);
 }
 
 .resource-tab-btn {
-  height: 34px;
-  padding: 0 10px;
+  height: 32px;
+  padding: 0 8px;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
   border-radius: 7px;
   border: 1px solid var(--border-subtle);
   background: var(--bg-elevated);
   color: var(--text-secondary);
-  font-size: 12px;
+  font-size: 11.5px;
   font-weight: 500;
+  white-space: nowrap;
+  flex-shrink: 0;
   cursor: pointer;
 }
 
@@ -1361,18 +1382,32 @@ body.is-resizing-row * {
 }
 
 .transport-btn {
-  height: 36px;
-  padding: 0 13px;
+  height: 32px;
+  padding: 0 9px;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
   border-radius: 7px;
   border: 1px solid var(--border-strong);
   background: var(--bg-elevated);
   color: var(--text-primary);
-  font-size: 12.5px;
+  font-size: 12px;
   font-weight: 600;
+  white-space: nowrap;
+  flex-shrink: 0;
   cursor: pointer;
+}
+
+.transport-btn kbd {
+  font-family: var(--font-ui);
+  font-size: 9.5px;
+  font-weight: 700;
+  padding: 1px 4px;
+  border-radius: 3px;
+  background: rgba(128, 128, 128, 0.16);
+  border: 1px solid rgba(128, 128, 128, 0.22);
+  color: var(--text-secondary);
+  line-height: 1.2;
 }
 
 .transport-btn:hover {
@@ -1383,7 +1418,7 @@ body.is-resizing-row * {
   background: #2563eb;
   border-color: #3b82f6;
   color: #ffffff;
-  padding: 0 16px;
+  padding: 0 12px;
 }
 
 .transport-btn--primary:hover {
@@ -1395,23 +1430,38 @@ body.is-resizing-row * {
   color: #bbf7d0;
 }
 
+.transport-btn--muted {
+  background: rgba(220, 38, 38, 0.16) !important;
+  border-color: rgba(239, 68, 68, 0.65) !important;
+  color: #fca5a5 !important;
+}
+
+html[data-ui-theme='light'] .transport-btn--muted,
+html[data-ui-theme='pink'] .transport-btn--muted {
+  background: #fee2e2 !important;
+  border-color: #ef4444 !important;
+  color: #b91c1c !important;
+}
+
 .volume-slider {
-  width: 84px;
+  width: 58px;
   accent-color: var(--accent-gold);
   cursor: pointer;
+  flex-shrink: 0;
 }
 
 .audio-output-select {
-  max-width: 150px;
-  height: 28px;
+  max-width: 116px;
+  height: 32px;
   padding: 0 6px;
-  border-radius: 6px;
+  border-radius: 7px;
   border: 1px solid var(--border-subtle);
   background: var(--bg-elevated);
   color: var(--text-secondary);
   font-size: 11px;
   outline: none;
   cursor: pointer;
+  flex-shrink: 0;
 }
 
 .audio-output-select:hover,
@@ -1422,29 +1472,33 @@ body.is-resizing-row * {
 
 /* Emergency buttons */
 .emergency-btn {
-  height: 36px;
-  padding: 0 12px;
+  height: 32px;
+  padding: 0 9px;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
   border-radius: 7px;
   border: 1px solid var(--border-strong);
   background: var(--bg-elevated);
   color: var(--text-primary);
-  font-size: 11.5px;
+  font-size: 11px;
   font-weight: 700;
-  letter-spacing: 0.05em;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+  flex-shrink: 0;
   cursor: pointer;
   transition: all 120ms ease;
 }
 
 .emergency-btn kbd {
   font-family: var(--font-ui);
-  font-size: 10px;
+  font-size: 9.5px;
   padding: 1px 4px;
   border-radius: 3px;
-  background: rgba(255, 255, 255, 0.08);
+  background: rgba(128, 128, 128, 0.16);
+  border: 1px solid rgba(128, 128, 128, 0.22);
   color: var(--text-secondary);
+  line-height: 1.2;
 }
 
 .emergency-btn--black:hover {
