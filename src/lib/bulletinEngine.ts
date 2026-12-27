@@ -1,6 +1,7 @@
 import { ProgramPart, ServiceItem } from '../types/presentation';
 
 export type BulletinStyleId =
+  | 'custom-inspo'
   | 'floral-blush-garden'
   | 'vintage-burgundy-filigree'
   | 'watercolor-faith'
@@ -380,6 +381,10 @@ export interface FormattedProgramRow {
 export interface BulletinData {
   formatId?: BulletinFormatId;
   styleId: BulletinStyleId;
+  /** Optional custom style extracted offline from an uploaded inspiration image */
+  customStyle?: BulletinStylePreset;
+  /** Optional uploaded inspo image data URL softly blended onto the cover when enabled */
+  inspoBackdropUrl?: string;
   churchName: string;
   serviceTitle: string;
   serviceDate: string;
@@ -503,7 +508,19 @@ function escXml(s: string): string {
  * (lush corner flower bouquets, vintage gold filigree scrolls, watercolor meadow washes,
  * bold coral accent bars, wildflower sprigs, and dramatic cross backlight).
  */
-function renderPanelArtOverlay(st: BulletinStylePreset, isCover = false): string {
+function renderPanelArtOverlay(
+  st: BulletinStylePreset,
+  isCover = false,
+  inspoBackdropUrl?: string
+): string {
+  const backdropHtml =
+    inspoBackdropUrl && isCover
+      ? `<div class="inspo-cover-backdrop" style="position:absolute;inset:0;z-index:0;pointer-events:none;overflow:hidden;"><img src="${inspoBackdropUrl}" alt="" style="width:100%;height:100%;object-fit:cover;opacity:${st.isDark ? 0.24 : 0.16};filter:saturate(1.05);" /><div style="position:absolute;inset:0;background:${st.paperBg};opacity:${st.isDark ? 0.45 : 0.55};"></div></div>`
+      : '';
+  return `${backdropHtml}${renderPanelArtOverlaySvg(st, isCover)}`;
+}
+
+function renderPanelArtOverlaySvg(st: BulletinStylePreset, isCover = false): string {
   const c1 = st.accentColor;
   const c2 = st.secondaryArtColor;
 
@@ -799,7 +816,10 @@ function getSharedArtCss(st: BulletinStylePreset): string {
  */
 export function renderBulletinA4Html(data: BulletinData): string {
   const formatId: BulletinFormatId = data.formatId ?? 'a4-bifold';
-  const st = BULLETIN_STYLES.find((b) => b.id === data.styleId) ?? BULLETIN_STYLES[0];
+  const st =
+    data.styleId === 'custom-inspo' && data.customStyle
+      ? data.customStyle
+      : BULLETIN_STYLES.find((b) => b.id === data.styleId) ?? BULLETIN_STYLES[0];
   const foldLineCss = data.showFoldGuides
     ? `border-right: 1px dashed ${st.borderColor};`
     : '';
@@ -901,7 +921,7 @@ export function renderBulletinA4Html(data: BulletinData): string {
   if (formatId === 'a4-trifold') {
     const artCss = getSharedArtCss(st);
     const panelArt = renderPanelArtOverlay(st, false);
-    const coverArt = renderPanelArtOverlay(st, true);
+    const coverArt = renderPanelArtOverlay(st, true, data.inspoBackdropUrl);
     const mid = Math.ceil(data.orderRows.length / 2);
     const renderRowsSubset = (rows: FormattedProgramRow[]) =>
       rows
@@ -1062,7 +1082,7 @@ export function renderBulletinA4Html(data: BulletinData): string {
   // FORMAT 1 (Default): A4 Landscape Bi-Fold Booklet (4 Folded Sides)
   const artCss = getSharedArtCss(st);
   const panelArt = renderPanelArtOverlay(st, false);
-  const coverArt = renderPanelArtOverlay(st, true);
+  const coverArt = renderPanelArtOverlay(st, true, data.inspoBackdropUrl);
 
   return `<!doctype html>
 <html lang="en">
@@ -1389,7 +1409,10 @@ export function renderBulletinCanvaSvgs(data: BulletinData): {
   outsideSvg: string;
   insideSvg: string;
 } {
-  const st = BULLETIN_STYLES.find((b) => b.id === data.styleId) ?? BULLETIN_STYLES[0];
+  const st =
+    data.styleId === 'custom-inspo' && data.customStyle
+      ? data.customStyle
+      : BULLETIN_STYLES.find((b) => b.id === data.styleId) ?? BULLETIN_STYLES[0];
   // A4 Landscape at 96 DPI: 1122.5 x 793.7 px -> use clean 1122 x 794 viewBox (297mm x 210mm)
   const W = 1122;
   const H = 794;

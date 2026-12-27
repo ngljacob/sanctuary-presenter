@@ -1,23 +1,56 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import {
   FileDown,
   FileImage,
   Layout,
   Printer,
+  Sparkles,
+  Trash2,
+  Upload,
   X,
 } from 'lucide-react';
 import {
   buildBulletinProgramRows,
   BULLETIN_FORMATS,
   BULLETIN_STYLES,
+  BulletinArtMotif,
   BulletinData,
   BulletinFormatId,
   BulletinStyleId,
+  BulletinStylePreset,
   renderBulletinA4Html,
   renderBulletinCanvaSvgs,
 } from '../lib/bulletinEngine';
+import { extractBulletinStyleFromImage } from '../lib/bulletinInspoExtractor';
 import { sanctuaryBridge } from '../lib/bridge';
 import { AnnouncementSlide, ProgramPart, ServiceItem } from '../types/presentation';
+
+const CUSTOM_INSPO_STORAGE_KEY = 'sanctuary:bulletin-custom-inspo-v1';
+
+const MOTIF_OPTIONS: Array<{ id: BulletinArtMotif; label: string }> = [
+  { id: 'floral-bouquet', label: 'Floral Rose Bouquet' },
+  { id: 'vintage-filigree', label: 'Vintage Filigree Frame' },
+  { id: 'watercolor-meadow', label: 'Watercolor Meadow' },
+  { id: 'lavender-wildflower', label: 'Lavender Wildflower' },
+  { id: 'olive-arch', label: 'Olive & Sage Botanical' },
+  { id: 'boho-arch', label: 'Terracotta Boho Arch' },
+  { id: 'still-waters', label: 'Still Waters & Dove' },
+  { id: 'grace-cross', label: 'Minimal Grace Cross' },
+  { id: 'gold-ornament', label: 'Classic Gold Ornament' },
+  { id: 'sunburst-rays', label: 'Morning Sunburst Rays' },
+  { id: 'navy-stars', label: 'Royal Starlight' },
+  { id: 'stained-glass', label: 'Stained Glass Prism' },
+  { id: 'easter-lilies', label: 'Easter Spring Lilies' },
+  { id: 'christmas-holly', label: 'Christmas Holly & Star' },
+];
+
+interface SavedInspoDesign {
+  imageDataUrl: string;
+  fileName: string;
+  mood: string;
+  blendOnCover: boolean;
+  style: BulletinStylePreset;
+}
 
 interface BulletinMakerModalProps {
   churchName: string;
@@ -67,7 +100,71 @@ export const BulletinMakerModal: React.FC<BulletinMakerModalProps> = ({
   }, [serviceDate]);
 
   const [formatId, setFormatId] = useState<BulletinFormatId>('a4-bifold');
-  const [styleId, setStyleId] = useState<BulletinStyleId>('floral-blush-garden');
+  const [savedInspo, setSavedInspo] = useState<SavedInspoDesign | null>(() => {
+    try {
+      const raw = localStorage.getItem(CUSTOM_INSPO_STORAGE_KEY);
+      if (raw) return JSON.parse(raw) as SavedInspoDesign;
+    } catch {
+      // Ignore storage errors
+    }
+    return null;
+  });
+  const [styleId, setStyleId] = useState<BulletinStyleId>(() =>
+    savedInspo ? 'custom-inspo' : 'floral-blush-garden'
+  );
+  const [inspoBusy, setInspoBusy] = useState(false);
+  const [inspoError, setInspoError] = useState<string | null>(null);
+  const inspoInputRef = useRef<HTMLInputElement>(null);
+
+  const persistInspo = (next: SavedInspoDesign | null) => {
+    setSavedInspo(next);
+    try {
+      if (next) {
+        localStorage.setItem(CUSTOM_INSPO_STORAGE_KEY, JSON.stringify(next));
+      } else {
+        localStorage.removeItem(CUSTOM_INSPO_STORAGE_KEY);
+      }
+    } catch {
+      // Ignore storage quota errors for large images
+    }
+  };
+
+  const handleUploadInspo = async (file: File) => {
+    setInspoBusy(true);
+    setInspoError(null);
+    try {
+      const dataUrl = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result || ''));
+        reader.onerror = () => reject(new Error('Failed to read image file'));
+        reader.readAsDataURL(file);
+      });
+      const cleanName = file.name.replace(/\.[^.]+$/, '').slice(0, 28) || 'Custom Inspo';
+      const extracted = await extractBulletinStyleFromImage(dataUrl, `Inspo: ${cleanName}`);
+      const nextInspo: SavedInspoDesign = {
+        imageDataUrl: dataUrl,
+        fileName: file.name,
+        mood: extracted.detectedMood,
+        blendOnCover: true,
+        style: extracted.style,
+      };
+      persistInspo(nextInspo);
+      setStyleId('custom-inspo');
+    } catch (err) {
+      setInspoError(err instanceof Error ? err.message : 'Could not analyze that image.');
+    } finally {
+      setInspoBusy(false);
+    }
+  };
+
+  const updateInspoStyle = (patch: Partial<BulletinStylePreset>) => {
+    if (!savedInspo) return;
+    persistInspo({
+      ...savedInspo,
+      style: { ...savedInspo.style, ...patch },
+    });
+    setStyleId('custom-inspo');
+  };
   const [serviceTitle, setServiceTitle] = useState('Sunday Morning Worship');
   const [dateText, setDateText] = useState(defaultDateLabel);
   const [timeText, setTimeText] = useState('9:30 AM');
@@ -102,6 +199,11 @@ export const BulletinMakerModal: React.FC<BulletinMakerModalProps> = ({
     () => ({
       formatId,
       styleId,
+      customStyle: styleId === 'custom-inspo' && savedInspo ? savedInspo.style : undefined,
+      inspoBackdropUrl:
+        styleId === 'custom-inspo' && savedInspo && savedInspo.blendOnCover
+          ? savedInspo.imageDataUrl
+          : undefined,
       churchName,
       serviceTitle,
       serviceDate: dateText,
@@ -122,6 +224,7 @@ export const BulletinMakerModal: React.FC<BulletinMakerModalProps> = ({
     [
       formatId,
       styleId,
+      savedInspo,
       churchName,
       serviceTitle,
       dateText,
@@ -244,6 +347,195 @@ export const BulletinMakerModal: React.FC<BulletinMakerModalProps> = ({
               <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>
                 {activeFormat.description}
               </span>
+            </div>
+
+            <div className="field">
+              <span className="field-label">
+                Create Custom Design from Your Inspo (100% Offline)
+              </span>
+              <input
+                ref={inspoInputRef}
+                type="file"
+                accept="image/png,image/jpeg,image/webp,image/gif"
+                style={{ display: 'none' }}
+                onChange={(e) => {
+                  const f = e.target.files?.[0];
+                  e.target.value = '';
+                  if (f) void handleUploadInspo(f);
+                }}
+              />
+              {!savedInspo ? (
+                <button
+                  type="button"
+                  className="btn btn--secondary btn--sm"
+                  style={{ width: '100%', justifyContent: 'center', gap: 7, padding: '9px 12px' }}
+                  disabled={inspoBusy}
+                  onClick={() => inspoInputRef.current?.click()}
+                >
+                  <Sparkles size={14} />
+                  <span>
+                    {inspoBusy
+                      ? 'Analyzing Inspo Palette & Style...'
+                      : 'Upload Design Inspo Image (PNG / JPG)'}
+                  </span>
+                </button>
+              ) : (
+                <div
+                  style={{
+                    border:
+                      styleId === 'custom-inspo'
+                        ? '1.5px solid var(--accent-gold)'
+                        : '1px solid var(--border-subtle)',
+                    borderRadius: 8,
+                    padding: 8,
+                    background: 'var(--bg-elevated)',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 7,
+                  }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <img
+                      src={savedInspo.imageDataUrl}
+                      alt="Uploaded design inspiration"
+                      style={{
+                        width: 44,
+                        height: 44,
+                        objectFit: 'cover',
+                        borderRadius: 6,
+                        border: '1px solid var(--border-subtle)',
+                        flexShrink: 0,
+                      }}
+                    />
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <div
+                        style={{
+                          fontSize: 11.5,
+                          fontWeight: 700,
+                          color: 'var(--text-primary)',
+                          overflow: 'hidden',
+                          textOverflow: 'ellipsis',
+                          whiteSpace: 'nowrap',
+                        }}
+                      >
+                        {savedInspo.style.name}
+                      </div>
+                      <div style={{ fontSize: 10.5, color: 'var(--text-muted)' }}>
+                        Detected: {savedInspo.mood}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      className={`btn btn--xs ${
+                        styleId === 'custom-inspo' ? 'btn--primary' : 'btn--secondary'
+                      }`}
+                      onClick={() => setStyleId('custom-inspo')}
+                    >
+                      {styleId === 'custom-inspo' ? 'Active ✓' : 'Use'}
+                    </button>
+                    <button
+                      type="button"
+                      className="icon-btn icon-btn--xs"
+                      onClick={() => inspoInputRef.current?.click()}
+                      title="Upload a different inspiration image"
+                    >
+                      <Upload size={12} />
+                    </button>
+                    <button
+                      type="button"
+                      className="icon-btn icon-btn--xs"
+                      onClick={() => {
+                        persistInspo(null);
+                        if (styleId === 'custom-inspo') setStyleId('floral-blush-garden');
+                      }}
+                      title="Remove uploaded inspo design"
+                    >
+                      <Trash2 size={12} />
+                    </button>
+                  </div>
+
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                    {(
+                      [
+                        { key: 'paperBg', label: 'Paper' },
+                        { key: 'primaryColor', label: 'Primary' },
+                        { key: 'accentColor', label: 'Accent' },
+                        { key: 'secondaryArtColor', label: 'Art' },
+                      ] as const
+                    ).map((sw) => (
+                      <label
+                        key={sw.key}
+                        style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: 4,
+                          fontSize: 10.5,
+                          color: 'var(--text-secondary)',
+                          cursor: 'pointer',
+                        }}
+                        title={`Click to fine-tune ${sw.label} color`}
+                      >
+                        <input
+                          type="color"
+                          value={savedInspo.style[sw.key]}
+                          onChange={(e) => updateInspoStyle({ [sw.key]: e.target.value })}
+                          style={{
+                            width: 18,
+                            height: 18,
+                            padding: 0,
+                            border: 'none',
+                            background: 'transparent',
+                            cursor: 'pointer',
+                          }}
+                        />
+                        <span>{sw.label}</span>
+                      </label>
+                    ))}
+                  </div>
+
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                    <select
+                      className="select-input"
+                      style={{ flex: 1, minWidth: 130, height: 26, fontSize: 11 }}
+                      value={savedInspo.style.artMotif}
+                      onChange={(e) =>
+                        updateInspoStyle({ artMotif: e.target.value as BulletinArtMotif })
+                      }
+                      aria-label="Decorative art motif for inspo design"
+                    >
+                      {MOTIF_OPTIONS.map((m) => (
+                        <option key={m.id} value={m.id}>
+                          Art: {m.label}
+                        </option>
+                      ))}
+                    </select>
+                    <label
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 4,
+                        fontSize: 11,
+                        color: 'var(--text-secondary)',
+                        cursor: 'pointer',
+                        whiteSpace: 'nowrap',
+                      }}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={savedInspo.blendOnCover}
+                        onChange={(e) => {
+                          persistInspo({ ...savedInspo, blendOnCover: e.target.checked });
+                          setStyleId('custom-inspo');
+                        }}
+                      />
+                      <span>Blend on cover</span>
+                    </label>
+                  </div>
+                </div>
+              )}
+              {inspoError && (
+                <span style={{ fontSize: 11, color: '#ef4444' }}>{inspoError}</span>
+              )}
             </div>
 
             <div className="field">
