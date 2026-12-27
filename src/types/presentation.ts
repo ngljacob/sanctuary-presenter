@@ -323,6 +323,7 @@ export interface ShortcutPreferences {
   openAlert: string;
   clearAlert: string;
   mute?: string;
+  restartMedia?: string;
 }
 
 export interface CountdownState {

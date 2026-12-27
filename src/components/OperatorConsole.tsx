@@ -25,6 +25,7 @@ import {
   Plus,
   Presentation,
   Radio,
+  RotateCcw,
   Save,
   Search,
   Settings,
@@ -1339,6 +1340,10 @@ const PHONE_AUDIO_SINK_ID = '__phone_remote__';
       } else if (shortcuts.mute && upperKey === shortcuts.mute.toUpperCase()) {
         e.preventDefault();
         dispatch({ type: 'TOGGLE_MUTE' });
+      } else if (shortcuts.restartMedia && upperKey === shortcuts.restartMedia.toUpperCase()) {
+        e.preventDefault();
+        setLiveVideoEnded(false);
+        dispatch({ type: 'RESTART_MEDIA' });
       }
     };
 
@@ -5242,6 +5247,23 @@ const PHONE_AUDIO_SINK_ID = '__phone_remote__';
             {state.isPlaying ? <Pause size={15} /> : <Play size={15} />}
             <span>{state.isPlaying ? 'Pause' : 'Play'}</span>
           </button>
+          {hasLiveVideoOnAir && (
+            <button
+              type="button"
+              className="transport-btn"
+              onClick={() => {
+                setLiveVideoEnded(false);
+                dispatch({ type: 'RESTART_MEDIA' });
+              }}
+              title={`Restart music/video from the beginning${
+                shortcuts.enabled && shortcuts.restartMedia ? ` (${shortcuts.restartMedia})` : ''
+              }`}
+            >
+              <RotateCcw size={14} />
+              <span>Restart</span>
+              {shortcuts.enabled && shortcuts.restartMedia && <kbd>{shortcuts.restartMedia}</kbd>}
+            </button>
+          )}
         </div>
 
         <div className="bottom-group bottom-group--audio">

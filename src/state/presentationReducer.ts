@@ -98,6 +98,7 @@ export type PresentationAction =
       >;
     }
   | { type: 'TOGGLE_PLAY' }
+  | { type: 'RESTART_MEDIA' }
   | { type: 'SEEK_VIDEO'; time: number }
   | { type: 'SET_VIEWER_ADJUST'; patch: Partial<ViewerAdjustments> }
   | { type: 'RESET_VIEWER_ADJUST' }
@@ -1182,12 +1183,17 @@ export function presentationReducer(
           ? (state.liveMonitor ?? state.liveTv)
           : state.liveTv;
 
-      // Choir Allow Clicker mode: step back ONLY inside Choir TV slides without stopping music/video
+      // Choir Allow Clicker mode: step back inside Choir TV slides without stopping music/video;
+      // when already on Slide 0 (or 0 slides), fall through so Left Arrow goes back to the previous program part!
       if (state.choirClickerEnabled && baseRef) {
         const liveItem = state.items.find((i) => i.id === baseRef.itemId);
-        if (liveItem && (liveItem.type === 'choir' || Boolean(liveItem.choirVideoUrl))) {
-          if (liveItem.slides.length === 0) return state;
-          const prevIdx = Math.max(0, baseRef.slideIndex - 1);
+        if (
+          liveItem &&
+          (liveItem.type === 'choir' || Boolean(liveItem.choirVideoUrl)) &&
+          liveItem.slides.length > 0 &&
+          baseRef.slideIndex > 0
+        ) {
+          const prevIdx = baseRef.slideIndex - 1;
           const prevRef: SlideRef = { itemId: liveItem.id, slideIndex: prevIdx };
           return {
             ...state,
@@ -1315,6 +1321,24 @@ export function presentationReducer(
         ...state,
         isPlaying: nextPlaying,
         emergency: nextPlaying ? 'none' : state.emergency,
+      };
+    }
+
+    case 'RESTART_MEDIA': {
+      const liveItem = state.liveTv
+        ? state.items.find((i) => i.id === state.liveTv?.itemId)
+        : undefined;
+      const startAt = liveItem?.choirVideoUrl
+        ? Math.max(0, liveItem.choirVideoStartTime ?? 0)
+        : Math.max(0, liveItem?.videoStartTime ?? 0);
+      return {
+        ...state,
+        emergency: state.emergency === 'black' || state.emergency === 'logo' ? 'none' : state.emergency,
+        isPlaying: true,
+        videoSeek: {
+          time: startAt,
+          seq: (state.videoSeek?.seq ?? 0) + 1,
+        },
       };
     }
 
