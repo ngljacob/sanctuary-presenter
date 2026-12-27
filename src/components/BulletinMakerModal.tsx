@@ -496,7 +496,14 @@ export const BulletinMakerModal: React.FC<BulletinMakerModalProps> = ({
                   <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
                     <select
                       className="select-input"
-                      style={{ flex: 1, minWidth: 130, height: 26, fontSize: 11 }}
+                      style={{
+                        flex: 1,
+                        minWidth: 140,
+                        height: 32,
+                        padding: '4px 8px',
+                        lineHeight: 1.25,
+                        fontSize: 11.5,
+                      }}
                       value={savedInspo.style.artMotif}
                       onChange={(e) =>
                         updateInspoStyle({ artMotif: e.target.value as BulletinArtMotif })
@@ -540,16 +547,13 @@ export const BulletinMakerModal: React.FC<BulletinMakerModalProps> = ({
 
             <div className="field">
               <span className="field-label">
-                Bulletin Design Style ({BULLETIN_STYLES.length} Creative Canva-Inspired Themes)
+                Bulletin Design Style ({BULLETIN_STYLES.length} Curated Designs)
               </span>
               <div
                 style={{
                   display: 'grid',
                   gridTemplateColumns: '1fr 1fr',
                   gap: 6,
-                  maxHeight: 205,
-                  overflowY: 'auto',
-                  paddingRight: 2,
                 }}
               >
                 {BULLETIN_STYLES.map((st) => (
