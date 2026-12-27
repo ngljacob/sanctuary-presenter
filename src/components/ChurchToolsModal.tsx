@@ -96,7 +96,7 @@ const SHORTCUT_FIELDS: Array<{
   { key: 'openAlert', label: 'Open Stage Alert', desc: 'Open private Monitor stage alert composer' },
   { key: 'clearAlert', label: 'Clear Stage Alert', desc: 'Dismiss private Monitor stage alert immediately' },
   { key: 'mute', label: 'Mute / Unmute Audio', desc: 'Instantly mute or unmute video and music playback' },
-  { key: 'restartMedia', label: 'Restart Music / Video', desc: 'Rewind the current Choir or Opening Song music to 0:00 and play' },
+  { key: 'restartMedia', label: 'Restart Song / Slides / Video', desc: 'Jump back to Slide 1 and replay the current music or video from 0:00' },
 ];
 
 export const ChurchToolsModal: React.FC<ChurchToolsModalProps> = ({

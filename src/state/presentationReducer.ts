@@ -1325,20 +1325,37 @@ export function presentationReducer(
     }
 
     case 'RESTART_MEDIA': {
-      const liveItem = state.liveTv
-        ? state.items.find((i) => i.id === state.liveTv?.itemId)
+      const liveRef = state.liveTv;
+      const liveItem = liveRef
+        ? state.items.find((i) => i.id === liveRef.itemId)
         : undefined;
+      const hasMedia = Boolean(liveItem?.videoUrl || liveItem?.choirVideoUrl);
       const startAt = liveItem?.choirVideoUrl
         ? Math.max(0, liveItem.choirVideoStartTime ?? 0)
         : Math.max(0, liveItem?.videoStartTime ?? 0);
+      const resetRef: SlideRef | null = liveRef
+        ? { itemId: liveRef.itemId, slideIndex: 0 }
+        : null;
       return {
         ...state,
-        emergency: state.emergency === 'black' || state.emergency === 'logo' ? 'none' : state.emergency,
-        isPlaying: true,
-        videoSeek: {
-          time: startAt,
-          seq: (state.videoSeek?.seq ?? 0) + 1,
-        },
+        emergency:
+          state.emergency === 'black' || state.emergency === 'logo'
+            ? 'none'
+            : state.emergency,
+        selectedItemId: liveItem ? liveItem.id : state.selectedItemId,
+        previewSlideIndex: resetRef ? 0 : state.previewSlideIndex,
+        liveTv: resetRef ?? state.liveTv,
+        liveMonitor:
+          state.mode === 'separate'
+            ? state.liveMonitor
+            : resetRef ?? state.liveMonitor,
+        isPlaying: hasMedia ? true : state.isPlaying,
+        videoSeek: hasMedia
+          ? {
+              time: startAt,
+              seq: (state.videoSeek?.seq ?? 0) + 1,
+            }
+          : state.videoSeek,
       };
     }
 
