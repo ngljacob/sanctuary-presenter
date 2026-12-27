@@ -825,20 +825,29 @@ const PHONE_AUDIO_SINK_ID = '__phone_remote__';
           handleLaunchCovenantRef.current('live');
           break;
         case 'TOGGLE_ANNOUNCEMENTS':
-          setAnnouncementLoop((prev) =>
-            prev.slides.length > 0 ? { ...prev, active: !prev.active } : prev
-          );
+          setAnnouncementLoop((prev) => {
+            if (prev.slides.length === 0) return prev;
+            const nextActive = !prev.active;
+            if (nextActive) {
+              setCountdown((c) => ({ ...c, active: false, endsAt: null }));
+              setFrozenTvSnapshot(null);
+              dispatch({ type: 'CLEAR_EMERGENCY' });
+            }
+            return { ...prev, active: nextActive, currentIndex: 0 };
+          });
           break;
         case 'TOGGLE_COUNTDOWN':
-          setCountdown((prev) =>
-            prev.active
-              ? { ...prev, active: false, endsAt: null }
-              : {
-                  ...prev,
-                  active: true,
-                  endsAt: Date.now() + Math.max(60, prev.durationSeconds || 300) * 1000,
-                }
-          );
+          setCountdown((prev) => {
+            if (prev.active) return { ...prev, active: false, endsAt: null };
+            setAnnouncementLoop((a) => ({ ...a, active: false }));
+            setFrozenTvSnapshot(null);
+            dispatch({ type: 'CLEAR_EMERGENCY' });
+            return {
+              ...prev,
+              active: true,
+              endsAt: Date.now() + Math.max(60, prev.durationSeconds || 300) * 1000,
+            };
+          });
           break;
         case 'SEND_STAGE_ALERT': {
           const txt = (cmd.text || '').trim();
@@ -1425,6 +1434,8 @@ const PHONE_AUDIO_SINK_ID = '__phone_remote__';
           const nextActive = !prev.active;
           if (nextActive) {
             setCountdown((c) => ({ ...c, active: false, endsAt: null }));
+            setFrozenTvSnapshot(null);
+            dispatch({ type: 'CLEAR_EMERGENCY' });
           }
           return { ...prev, active: nextActive, currentIndex: 0 };
         });
@@ -1434,10 +1445,13 @@ const PHONE_AUDIO_SINK_ID = '__phone_remote__';
           if (prev.active) return { ...prev, active: false, endsAt: null };
           const secs = Math.max(10, prev.durationSeconds || 300);
           setAnnouncementLoop((a) => ({ ...a, active: false }));
+          setFrozenTvSnapshot(null);
+          dispatch({ type: 'CLEAR_EMERGENCY' });
           return { ...prev, active: true, endsAt: Date.now() + secs * 1000 };
         });
       } else if (shortcuts.covenant && upperKey === shortcuts.covenant.toUpperCase()) {
         e.preventDefault();
+        setFrozenTvSnapshot(null);
         handleLaunchCovenant('live');
       } else if (shortcuts.openAlert && upperKey === shortcuts.openAlert.toUpperCase()) {
         e.preventDefault();
@@ -6097,12 +6111,16 @@ const PHONE_AUDIO_SINK_ID = '__phone_remote__';
             setCountdown(next);
             if (next.active) {
               setAnnouncementLoop((prev) => ({ ...prev, active: false }));
+              setFrozenTvSnapshot(null);
+              dispatch({ type: 'CLEAR_EMERGENCY' });
             }
           }}
           onUpdateAnnouncementLoop={(next) => {
             setAnnouncementLoop(next);
             if (next.active) {
               setCountdown((prev) => ({ ...prev, active: false, endsAt: null }));
+              setFrozenTvSnapshot(null);
+              dispatch({ type: 'CLEAR_EMERGENCY' });
             }
           }}
           onUpdateStageAlert={setStageAlert}
