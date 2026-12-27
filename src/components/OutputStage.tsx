@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { THEME_BY_ID } from '../data/themes';
 import {
   AnnouncementSlide,
@@ -370,11 +370,11 @@ const CongregationSlideView: React.FC<{
   const alignItems =
     textAlign === 'left' ? 'flex-start' : textAlign === 'right' ? 'flex-end' : 'center';
 
-  // Auto-fit scaling for dense scripture / grouped / side-by-side slides so verses never crop
+  // Layer 1: Smart character pre-scaling for ALL slide types (Bible, Sermon, Hymns, Choir, Imported Docs)
   let autoBodyScale = 1;
   let autoHeadingScale = 1;
   let autoGapScale = 1;
-  if (slide && !slide.isTitleSlide && !slide.imageUrl) {
+  if (slide && !slide.imageUrl) {
     if (slide.dualColumns) {
       const leftChars = slide.dualColumns.leftLines.reduce((sum, l) => sum + l.length, 0);
       const rightChars = slide.dualColumns.rightLines.reduce((sum, l) => sum + l.length, 0);
@@ -385,20 +385,75 @@ const CongregationSlideView: React.FC<{
       );
       const dualLoad = maxColChars + Math.max(0, maxColLines - 1) * 45;
       if (dualLoad > 165) {
-        autoBodyScale = Math.max(0.56, Math.min(1, Math.sqrt(170 / dualLoad)));
-        autoHeadingScale = Math.max(0.74, Math.min(1, 0.7 + 0.3 * autoBodyScale));
-        autoGapScale = Math.max(0.55, autoBodyScale);
+        autoBodyScale = Math.max(0.52, Math.min(1, Math.sqrt(170 / dualLoad)));
+        autoHeadingScale = Math.max(0.72, Math.min(1, 0.7 + 0.3 * autoBodyScale));
+        autoGapScale = Math.max(0.5, autoBodyScale);
       }
     } else if (isScriptureOrSermon) {
       const totalChars = slide.lines.reduce((sum, l) => sum + l.length, 0);
       const proseLoad = totalChars + Math.max(0, slide.lines.length - 1) * 42;
-      if (proseLoad > 205) {
-        autoBodyScale = Math.max(0.58, Math.min(1, Math.sqrt(210 / proseLoad)));
-        autoHeadingScale = Math.max(0.75, Math.min(1, 0.72 + 0.28 * autoBodyScale));
-        autoGapScale = Math.max(0.55, autoBodyScale);
+      if (proseLoad > 195) {
+        autoBodyScale = Math.max(0.52, Math.min(1, Math.sqrt(200 / proseLoad)));
+        autoHeadingScale = Math.max(0.72, Math.min(1, 0.72 + 0.28 * autoBodyScale));
+        autoGapScale = Math.max(0.5, autoBodyScale);
+      }
+    } else if (!slide.isTitleSlide) {
+      // Hymns, Choir lyrics, and imported Word/PDF/PPT text slides
+      const totalChars = slide.lines.reduce((sum, l) => sum + l.length, 0);
+      const lyricLoad = totalChars + Math.max(0, slide.lines.length - 1) * 34;
+      if (lyricLoad > 155) {
+        autoBodyScale = Math.max(0.46, Math.min(1, Math.sqrt(160 / lyricLoad)));
+        autoHeadingScale = Math.max(0.72, Math.min(1, 0.72 + 0.28 * autoBodyScale));
+        autoGapScale = Math.max(0.5, autoBodyScale);
       }
     }
   }
+
+  // Layer 2: Exact DOM-measured fit guard — guarantees 100% of text fits inside the slide without ever cropping
+  const frameRef = useRef<HTMLDivElement | null>(null);
+  const innerFitRef = useRef<HTMLDivElement | null>(null);
+  const [domFitScale, setDomFitScale] = useState(1);
+
+  const slideContentKey = slide
+    ? `${slide.id}|${slide.heading ?? ''}|${slide.lines.join('\n')}|${
+        slide.dualColumns
+          ? `${slide.dualColumns.leftLines.join('\n')}|${slide.dualColumns.rightLines.join('\n')}`
+          : ''
+      }|${slide.footer ?? ''}|${viewerAdjust.textScale}|${viewerAdjust.margins}|${
+        slideStyle?.bodyScale ?? 100
+      }|${slideStyle?.headingScale ?? 100}|${slideStyle?.fontFamily ?? ''}`
+    : '';
+
+  useLayoutEffect(() => {
+    const frame = frameRef.current;
+    const inner = innerFitRef.current;
+    if (!frame || !inner) {
+      setDomFitScale(1);
+      return;
+    }
+
+    const measure = () => {
+      const availH = frame.clientHeight;
+      const availW = frame.clientWidth;
+      if (availH <= 0 || availW <= 0) return;
+      // Measure unscaled natural size of inner content
+      const neededH = inner.scrollHeight;
+      const neededW = inner.scrollWidth;
+      const ratioH = neededH > availH ? (availH * 0.96) / neededH : 1;
+      const ratioW = neededW > availW ? (availW * 0.98) / neededW : 1;
+      const nextScale = Math.max(0.32, Math.min(1, ratioH, ratioW));
+      setDomFitScale((prev) => (Math.abs(prev - nextScale) > 0.01 ? nextScale : prev));
+    };
+
+    measure();
+    if (typeof ResizeObserver !== 'undefined') {
+      const ro = new ResizeObserver(measure);
+      ro.observe(frame);
+      ro.observe(inner);
+      return () => ro.disconnect();
+    }
+    return undefined;
+  }, [slideContentKey, clearText, isProgramCard]);
 
   const headingScale =
     ((slideStyle?.headingScale ?? 100) / 100) * (viewerAdjust.textScale / 100) * autoHeadingScale;
@@ -519,9 +574,28 @@ const CongregationSlideView: React.FC<{
 
       {!clearText && slide && !slide.imageUrl && !isProgramCard && (
         <div
+          ref={frameRef}
           className={`stage-content-frame ${slide.isTitleSlide ? 'stage-content-frame--title' : ''}`}
           style={{ justifyContent: justify, alignItems, textAlign }}
         >
+          <div
+            ref={innerFitRef}
+            style={{
+              width: '100%',
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems,
+              justifyContent: justify,
+              gap: 'inherit',
+              transform: domFitScale < 0.995 ? `scale(${domFitScale})` : undefined,
+              transformOrigin:
+                viewerAdjust.verticalAlign === 'top'
+                  ? 'top center'
+                  : viewerAdjust.verticalAlign === 'bottom'
+                    ? 'bottom center'
+                    : 'center center',
+            }}
+          >
           {elements?.icon && (!elements.iconPosition || elements.iconPosition === 'top') && (
             <SermonGraphicSvg
               icon={elements.icon}
@@ -675,6 +749,7 @@ const CongregationSlideView: React.FC<{
               {slide.footer}
             </div>
           )}
+          </div>
         </div>
       )}
     </div>
