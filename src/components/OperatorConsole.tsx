@@ -1234,10 +1234,11 @@ const PHONE_AUDIO_SINK_ID = '__phone_remote__';
         return;
       }
 
-      // When Choir "Allow Clicker" is ON while Choir is live, ALL presenter clicker keys
-      // advance/rewind ONLY the Choir TV lyrics/PPT slides while keeping the Choir Monitor video
-      // and music playing continuously (even Space/Enter/ArrowDown never pause the music!).
-      if (choirClickerLive) {
+      // When "Allow Clicker" is ON, ALL presenter clicker keys work seamlessly across the
+      // ENTIRE church program (Opening Song, Hymns, Scripture, Choir, Message PPT, etc.) —
+      // while keeping Space dedicated to Play/Pause and keeping Choir Monitor video & music
+      // playing continuously during Choir!
+      if (state.choirClickerEnabled) {
         if (
           e.key === 'ArrowRight' ||
           e.key === 'PageDown' ||
@@ -1246,6 +1247,7 @@ const PHONE_AUDIO_SINK_ID = '__phone_remote__';
         ) {
           e.preventDefault();
           e.stopPropagation();
+          setLiveVideoEnded(false);
           dispatch({ type: 'NEXT_SLIDE' });
           return;
         }
@@ -1256,6 +1258,7 @@ const PHONE_AUDIO_SINK_ID = '__phone_remote__';
         ) {
           e.preventDefault();
           e.stopPropagation();
+          setLiveVideoEnded(false);
           dispatch({ type: 'PREV_SLIDE' });
           return;
         }
@@ -1285,7 +1288,7 @@ const PHONE_AUDIO_SINK_ID = '__phone_remote__';
       if (e.key === ' ') {
         e.preventDefault();
         const isAtVideoEnd =
-          !choirClickerLive &&
+          !state.choirClickerEnabled &&
           (liveVideoEnded ||
             (Boolean(snapshot.tvSlide?.videoUrl) &&
               liveVideoProgress.duration > 0 &&
@@ -1344,6 +1347,9 @@ const PHONE_AUDIO_SINK_ID = '__phone_remote__';
         e.preventDefault();
         setLiveVideoEnded(false);
         dispatch({ type: 'RESTART_MEDIA' });
+      } else if (shortcuts.toggleClicker && upperKey === shortcuts.toggleClicker.toUpperCase()) {
+        e.preventDefault();
+        dispatch({ type: 'TOGGLE_CHOIR_CLICKER' });
       }
     };
 
@@ -1370,7 +1376,7 @@ const PHONE_AUDIO_SINK_ID = '__phone_remote__';
     programModalState.open,
     openResourceTab,
     searchQuery,
-    choirClickerLive,
+    state.choirClickerEnabled,
   ]);
 
   // Quick search results across Program, Service Order, and built-in library
@@ -4493,10 +4499,14 @@ const PHONE_AUDIO_SINK_ID = '__phone_remote__';
               <div className="output-block-title">
                 <Tv size={14} className="output-icon-tv" />
                 <span>TV (CONGREGATION)</span>
-                {choirClickerLive && (
+                {state.choirClickerEnabled && (
                   <span
                     className="clicker-live-pill"
-                    title="Clicker & Next advance TV slides only while Choir video & music keep playing"
+                    title={
+                      choirClickerLive
+                        ? 'Clicker Active: clicker & Next advance TV slides only while Choir video & music keep playing'
+                        : 'Clicker Active for the entire service: wireless clicker & arrows advance all slides while Space stays Play/Pause'
+                    }
                   >
                     <Radio size={10} />
                     Clicker ON
@@ -5261,6 +5271,23 @@ const PHONE_AUDIO_SINK_ID = '__phone_remote__';
             <RotateCcw size={14} />
             <span>Restart</span>
             {shortcuts.enabled && shortcuts.restartMedia && <kbd>{shortcuts.restartMedia}</kbd>}
+          </button>
+          <button
+            type="button"
+            className={`transport-btn ${
+              state.choirClickerEnabled ? 'transport-btn--clicker-active' : ''
+            }`}
+            onClick={(e) => {
+              e.currentTarget.blur();
+              dispatch({ type: 'TOGGLE_CHOIR_CLICKER' });
+            }}
+            title={`Allow wireless presentation clicker for the entire service (advances all slides across every part; Space stays Play/Pause; Choir video & music stay uninterrupted)${
+              shortcuts.enabled && shortcuts.toggleClicker ? ` (${shortcuts.toggleClicker})` : ''
+            }`}
+          >
+            <Radio size={14} />
+            <span>{state.choirClickerEnabled ? 'Clicker ON' : 'Clicker'}</span>
+            {shortcuts.enabled && shortcuts.toggleClicker && <kbd>{shortcuts.toggleClicker}</kbd>}
           </button>
         </div>
 

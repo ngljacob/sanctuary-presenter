@@ -6221,6 +6221,23 @@ body.is-resizing-row * {
   background: linear-gradient(135deg, #059669, #047857);
 }
 
+.transport-btn--clicker-active {
+  background: linear-gradient(135deg, #10b981, #059669) !important;
+  border-color: #34d399 !important;
+  color: #ffffff !important;
+  box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.25);
+}
+
+.transport-btn--clicker-active:hover {
+  background: linear-gradient(135deg, #059669, #047857) !important;
+}
+
+.transport-btn--clicker-active kbd {
+  background: rgba(255, 255, 255, 0.22) !important;
+  border-color: rgba(255, 255, 255, 0.35) !important;
+  color: #ffffff !important;
+}
+
 .clicker-live-pill {
   display: inline-flex;
   align-items: center;

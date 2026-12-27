@@ -55,6 +55,7 @@ export const DEFAULT_SHORTCUTS: ShortcutPreferences = {
   clearAlert: 'X',
   mute: 'U',
   restartMedia: 'R',
+  toggleClicker: 'K',
 };
 
 interface ChurchToolsModalProps {
@@ -97,6 +98,7 @@ const SHORTCUT_FIELDS: Array<{
   { key: 'clearAlert', label: 'Clear Stage Alert', desc: 'Dismiss private Monitor stage alert immediately' },
   { key: 'mute', label: 'Mute / Unmute Audio', desc: 'Instantly mute or unmute video and music playback' },
   { key: 'restartMedia', label: 'Restart Song / Slides / Video', desc: 'Jump back to Slide 1 and replay the current music or video from 0:00' },
+  { key: 'toggleClicker', label: 'Allow Clicker (Entire Service)', desc: 'Toggle wireless clicker control for all slides, hymns, scripture, choir, and message PPTs' },
 ];
 
 export const ChurchToolsModal: React.FC<ChurchToolsModalProps> = ({
