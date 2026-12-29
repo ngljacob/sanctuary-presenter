@@ -267,10 +267,8 @@ export class DisplayManager {
       if (!win.isDestroyed()) {
         if (isPhysicalFullscreen) {
           win.setBounds(display!.bounds);
-          win.showInactive();
-        } else {
-          win.show();
         }
+        win.showInactive();
       }
     });
 
