@@ -332,6 +332,7 @@ export interface ShortcutPreferences {
   restartMedia?: string;
   toggleClicker?: string;
   freezeTv?: string;
+  present?: string;
 }
 
 export interface CountdownState {

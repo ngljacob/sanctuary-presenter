@@ -1481,12 +1481,16 @@ const PHONE_AUDIO_SINK_ID = '__phone_remote__';
       } else if (shortcuts.freezeTv && upperKey === shortcuts.freezeTv.toUpperCase()) {
         e.preventDefault();
         setFrozenTvSnapshot((prev) => (prev ? null : liveSnapshot));
+      } else if (shortcuts.present && upperKey === shortcuts.present.toUpperCase()) {
+        e.preventDefault();
+        void handleToggleOutputsLive();
       }
     };
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [
+    anyOutputActive,
     themePickerTarget,
     showDisplaySettings,
     showPhoneRemote,
@@ -2796,10 +2800,14 @@ const PHONE_AUDIO_SINK_ID = '__phone_remote__';
             type="button"
             className={`go-live-btn ${anyOutputActive ? 'go-live-btn--active' : ''}`}
             onClick={() => void handleToggleOutputsLive()}
-            title="Open or close the dedicated TV and Choir Monitor output windows"
+            aria-pressed={anyOutputActive}
+            title={`Toggle presenting on TV and Choir Monitor${
+              shortcuts.enabled && shortcuts.present ? ` (${shortcuts.present})` : ''
+            }`}
           >
             <Radio size={14} />
-            <span>{anyOutputActive ? 'Outputs Live' : 'Open Outputs'}</span>
+            <span>{anyOutputActive ? 'Presenting' : 'Present'}</span>
+            {shortcuts.enabled && shortcuts.present && <kbd>{shortcuts.present}</kbd>}
           </button>
         </div>
       </header>
