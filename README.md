@@ -39,6 +39,7 @@ Standard USB/Bluetooth presentation clickers (Logitech R400/R500/R800, Spotlight
 | `Left Arrow` / `PageUp` (Clicker Back) | Previous slide |
 | `Enter` | Send previewed slide live |
 | `P` | Toggle Present (TV & Monitor outputs) |
+| `S` | Share Window or Screen (Chrome, YouTube, Canva, Zoom, etc.) |
 | `Ctrl + F` | Focus search |
 | `B` or `.` (Clicker Black) | Toggle Black screen |
 | `L` | Toggle Church Logo screen |

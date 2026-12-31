@@ -1,4 +1,5 @@
 import {
+  DesktopCaptureSource,
   DisplayAssignments,
   DisplayStatus,
   LiveOutputSnapshot,
@@ -36,6 +37,7 @@ export interface SanctuaryElectronAPI {
   setOutputsLive: (active: boolean) => Promise<DisplayStatus>;
   toggleSingleOutput: (role: OutputRole, active: boolean) => Promise<DisplayStatus>;
   identifyDisplays: () => Promise<boolean>;
+  listCaptureSources: () => Promise<DesktopCaptureSource[]>;
   pickVideoFile: () => Promise<{ filePath: string; fileName: string; mediaUrl: string } | null>;
   pickLyricsFile: () => Promise<{ filePath: string; fileName: string; content: string } | null>;
   pickImageFile: () => Promise<{ filePath: string; fileName: string; mediaUrl: string } | null>;

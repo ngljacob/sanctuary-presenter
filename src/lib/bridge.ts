@@ -1,4 +1,5 @@
 import {
+  DesktopCaptureSource,
   DisplayAssignments,
   DisplayStatus,
   LiveOutputSnapshot,
@@ -182,6 +183,13 @@ export const sanctuaryBridge = {
       return window.sanctuaryAPI.identifyDisplays();
     }
     return false;
+  },
+
+  async listCaptureSources(): Promise<DesktopCaptureSource[]> {
+    if (window.sanctuaryAPI) {
+      return window.sanctuaryAPI.listCaptureSources();
+    }
+    return [];
   },
 
   async pickVideoFile(): Promise<{ filePath: string; fileName: string; mediaUrl: string } | null> {

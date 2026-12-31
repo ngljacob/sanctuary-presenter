@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, ipcMain, net, protocol, shell } from 'electron';
+import { app, BrowserWindow, desktopCapturer, dialog, ipcMain, net, protocol, shell } from 'electron';
 import { execFile } from 'child_process';
 import fs from 'fs';
 import path from 'path';
@@ -119,6 +119,24 @@ function registerIpcHandlers(): void {
   ipcMain.handle('sanctuary:identify-displays', () => {
     displayManager?.identifyDisplays();
     return true;
+  });
+
+  ipcMain.handle('sanctuary:list-capture-sources', async () => {
+    const sources = await desktopCapturer.getSources({
+      types: ['window', 'screen'],
+      thumbnailSize: { width: 480, height: 270 },
+      fetchWindowIcons: true,
+    });
+    return sources
+      .filter((src) => !src.name.startsWith('Sanctuary — '))
+      .map((src) => ({
+        id: src.id,
+        name: src.name,
+        kind: src.id.startsWith('screen:') ? 'screen' : 'window',
+        thumbnailDataUrl: src.thumbnail.toDataURL(),
+        appIconDataUrl:
+          src.appIcon && !src.appIcon.isEmpty() ? src.appIcon.toDataURL() : null,
+      }));
   });
 
   ipcMain.on('sanctuary:sync-state', (_event, snapshot: unknown) => {

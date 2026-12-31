@@ -15,6 +15,15 @@ const sanctuaryAPI = {
     ipcRenderer.invoke('sanctuary:toggle-single-output', role, active),
   identifyDisplays: (): Promise<boolean> =>
     ipcRenderer.invoke('sanctuary:identify-displays'),
+  listCaptureSources: (): Promise<
+    Array<{
+      id: string;
+      name: string;
+      kind: 'window' | 'screen';
+      thumbnailDataUrl: string;
+      appIconDataUrl: string | null;
+    }>
+  > => ipcRenderer.invoke('sanctuary:list-capture-sources'),
   pickVideoFile: (): Promise<{ filePath: string; fileName: string; mediaUrl: string } | null> =>
     ipcRenderer.invoke('sanctuary:pick-video-file'),
   pickLyricsFile: (): Promise<{ filePath: string; fileName: string; content: string } | null> =>

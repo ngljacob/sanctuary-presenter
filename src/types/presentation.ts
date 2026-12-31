@@ -333,6 +333,25 @@ export interface ShortcutPreferences {
   toggleClicker?: string;
   freezeTv?: string;
   present?: string;
+  screenShare?: string;
+}
+
+export interface DesktopCaptureSource {
+  id: string;
+  name: string;
+  kind: 'window' | 'screen';
+  thumbnailDataUrl: string;
+  appIconDataUrl: string | null;
+}
+
+export interface ScreenShareState {
+  active: boolean;
+  sourceId: string | null;
+  sourceName: string;
+  sourceKind: 'window' | 'screen';
+  target: 'tv' | 'both';
+  /** Optional top crop percentage (0 to 20) to hide browser tabs/address bar */
+  cropTopPct: number;
 }
 
 export interface CountdownState {
@@ -388,6 +407,7 @@ export interface LiveOutputSnapshot {
   stageAlert?: StageAlertState | null;
   countdown?: CountdownState | null;
   announcementLoop?: AnnouncementLoopState | null;
+  screenShare?: ScreenShareState | null;
 }
 
 export interface DisplayBounds {

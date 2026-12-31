@@ -60,6 +60,7 @@ export const DEFAULT_SHORTCUTS: ShortcutPreferences = {
   toggleClicker: 'K',
   freezeTv: 'F',
   present: 'P',
+  screenShare: 'S',
 };
 
 interface ChurchToolsModalProps {
@@ -107,6 +108,7 @@ const SHORTCUT_FIELDS: Array<{
   { key: 'toggleClicker', label: 'Allow Clicker (Entire Service)', desc: 'Toggle wireless clicker control for all slides, hymns, scripture, choir, and message PPTs' },
   { key: 'freezeTv', label: 'Freeze / Hold TV Screen', desc: 'Lock the congregation TV on the current slide while you edit or search privately' },
   { key: 'present', label: 'Present (TV & Monitor)', desc: 'Toggle full-screen presentation outputs on or off for TV and Choir Monitor' },
+  { key: 'screenShare', label: 'Share Window / Screen', desc: 'Open picker to mirror Chrome, YouTube, Canva, or any window onto the TV' },
 ];
 
 export const ChurchToolsModal: React.FC<ChurchToolsModalProps> = ({

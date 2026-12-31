@@ -17,6 +17,7 @@ import {
   Link2,
   ListChecks,
   Monitor,
+  MonitorUp,
   Moon,
   Music,
   Palette,
@@ -114,6 +115,7 @@ import {
   RemoteServerStatus,
   ResolvedSlide,
   ResourceTab,
+  ScreenShareState,
   ServiceItem,
   ServiceItemType,
   ShortcutPreferences,
@@ -135,6 +137,7 @@ import { PptTemplatesModal } from './PptTemplatesModal';
 import { ProgramPartModal } from './ProgramPartModal';
 import { ProgramSidebar } from './ProgramSidebar';
 import { SanctuaryBrandLogo } from './SanctuaryBrandLogo';
+import { ScreenShareModal } from './ScreenShareModal';
 import { resolveSlideFontCss } from './SermonElements';
 import { ServicesManagerModal } from './ServicesManagerModal';
 import { ThemeGalleryModal } from './ThemeGalleryModal';
@@ -256,6 +259,15 @@ export const OperatorConsole: React.FC = () => {
     | { kind: 'program'; partId: string; name: string; currentThemeId?: ThemeId }
   >(null);
   const [showDisplaySettings, setShowDisplaySettings] = useState(false);
+  const [showScreenShareModal, setShowScreenShareModal] = useState(false);
+  const [screenShare, setScreenShare] = useState<ScreenShareState>({
+    active: false,
+    sourceId: null,
+    sourceName: '',
+    sourceKind: 'window',
+    target: 'tv',
+    cropTopPct: 0,
+  });
   const [showPhoneRemote, setShowPhoneRemote] = useState(false);
   const [churchToolsModal, setChurchToolsModal] = useState<{
     open: boolean;
@@ -407,10 +419,11 @@ const PHONE_AUDIO_SINK_ID = '__phone_remote__';
       countdown,
       announcementLoop,
       stageAlert,
+      screenShare,
     }),
     // Only re-emit videoSyncTime once per second (via videoSyncSec) to keep Monitor & external windows tightly synced without excessive renders
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [state, videoSyncSec, countdown, announcementLoop, stageAlert]
+    [state, videoSyncSec, countdown, announcementLoop, stageAlert, screenShare]
   );
 
   // Freeze / Hold TV Screen: locks the congregation TV on the captured slide while operator edits or searches privately
@@ -429,6 +442,7 @@ const PHONE_AUDIO_SINK_ID = '__phone_remote__';
       emergency: frozenTvSnapshot.emergency,
       countdown: frozenTvSnapshot.countdown,
       announcementLoop: frozenTvSnapshot.announcementLoop,
+      screenShare: frozenTvSnapshot.screenShare,
     };
   }, [liveSnapshot, frozenTvSnapshot]);
 
@@ -1314,6 +1328,7 @@ const PHONE_AUDIO_SINK_ID = '__phone_remote__';
       if (e.key === 'Escape') {
         if (themePickerTarget) setThemePickerTarget(null);
         if (showDisplaySettings) setShowDisplaySettings(false);
+        if (showScreenShareModal) setShowScreenShareModal(false);
         if (showPhoneRemote) setShowPhoneRemote(false);
         if (churchToolsModal.open) setChurchToolsModal((prev) => ({ ...prev, open: false }));
         if (pptTemplatesModal.open) setPptTemplatesModal({ open: false, targetItem: null });
@@ -1333,6 +1348,7 @@ const PHONE_AUDIO_SINK_ID = '__phone_remote__';
       if (
         isTyping ||
         showDisplaySettings ||
+        showScreenShareModal ||
         showPhoneRemote ||
         churchToolsModal.open ||
         pptTemplatesModal.open ||
@@ -1484,6 +1500,9 @@ const PHONE_AUDIO_SINK_ID = '__phone_remote__';
       } else if (shortcuts.present && upperKey === shortcuts.present.toUpperCase()) {
         e.preventDefault();
         void handleToggleOutputsLive();
+      } else if (shortcuts.screenShare && upperKey === shortcuts.screenShare.toUpperCase()) {
+        e.preventDefault();
+        setShowScreenShareModal(true);
       }
     };
 
@@ -1493,6 +1512,7 @@ const PHONE_AUDIO_SINK_ID = '__phone_remote__';
     anyOutputActive,
     themePickerTarget,
     showDisplaySettings,
+    showScreenShareModal,
     showPhoneRemote,
     churchToolsModal.open,
     pptTemplatesModal.open,
@@ -2795,6 +2815,33 @@ const PHONE_AUDIO_SINK_ID = '__phone_remote__';
             <Settings size={13} />
             <span>Screens ({displayStatus.displays.length})</span>
           </button>
+
+          <div className="topbar-share-group">
+            <button
+              type="button"
+              className={`topbar-pill ${screenShare.active ? 'topbar-pill--share-live' : ''}`}
+              onClick={() => setShowScreenShareModal(true)}
+              title={`Share a Chrome window, app, or screen onto the TV${
+                shortcuts.enabled && shortcuts.screenShare ? ` (${shortcuts.screenShare})` : ''
+              }`}
+            >
+              <MonitorUp size={13} />
+              <span>{screenShare.active ? 'Sharing' : 'Share'}</span>
+            </button>
+            {screenShare.active && (
+              <button
+                type="button"
+                className="topbar-pill topbar-pill--share-stop"
+                onClick={() =>
+                  setScreenShare((prev) => ({ ...prev, active: false, sourceId: null }))
+                }
+                title={`Stop sharing "${screenShare.sourceName}"`}
+                aria-label="Stop screen sharing"
+              >
+                <X size={13} />
+              </button>
+            )}
+          </div>
 
           <button
             type="button"
@@ -6213,6 +6260,25 @@ const PHONE_AUDIO_SINK_ID = '__phone_remote__';
             });
           }}
           onClose={() => setAiScannerTargetItemId(null)}
+        />
+      )}
+
+      {showScreenShareModal && (
+        <ScreenShareModal
+          screenShare={screenShare}
+          isElectron={displayStatus.isElectron}
+          onStartShare={(next) => {
+            setFrozenTvSnapshot(null);
+            setCountdown((c) => ({ ...c, active: false, endsAt: null }));
+            setAnnouncementLoop((a) => ({ ...a, active: false }));
+            dispatch({ type: 'CLEAR_EMERGENCY' });
+            setScreenShare(next);
+          }}
+          onUpdateShare={(patch) => setScreenShare((prev) => ({ ...prev, ...patch }))}
+          onStopShare={() =>
+            setScreenShare((prev) => ({ ...prev, active: false, sourceId: null }))
+          }
+          onClose={() => setShowScreenShareModal(false)}
         />
       )}
 

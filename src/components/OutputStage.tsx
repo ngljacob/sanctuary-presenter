@@ -6,6 +6,7 @@ import {
   LiveOutputSnapshot,
   OutputRole,
   ResolvedSlide,
+  ScreenShareState,
   SongLeaderCue,
   StageAlertState,
   VideoSeekCommand,
@@ -152,6 +153,105 @@ const AnnouncementOverlayView: React.FC<{
           <h2 className="stage-announcement-title">{slide.title}</h2>
           {slide.body && <p className="stage-announcement-body">{slide.body}</p>}
         </div>
+      )}
+    </div>
+  );
+};
+
+const ScreenShareOutputView: React.FC<{
+  screenShare: ScreenShareState;
+}> = ({ screenShare }) => {
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const [captureError, setCaptureError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const sourceId = screenShare.sourceId;
+    if (!screenShare.active || !sourceId) return;
+
+    let cancelled = false;
+    let activeStream: MediaStream | null = null;
+    setCaptureError(null);
+
+    const startCapture = async () => {
+      try {
+        const constraints = {
+          audio: false,
+          video: {
+            mandatory: {
+              chromeMediaSource: 'desktop',
+              chromeMediaSourceId: sourceId,
+              maxWidth: 1920,
+              maxHeight: 1080,
+              maxFrameRate: 30,
+            },
+          },
+        } as unknown as MediaStreamConstraints;
+
+        const stream = await navigator.mediaDevices.getUserMedia(constraints);
+        if (cancelled) {
+          stream.getTracks().forEach((t) => t.stop());
+          return;
+        }
+        activeStream = stream;
+        const [videoTrack] = stream.getVideoTracks();
+        if (videoTrack) {
+          videoTrack.onended = () => {
+            if (!cancelled) {
+              setCaptureError('The shared window was closed.');
+            }
+          };
+        }
+        if (videoRef.current) {
+          videoRef.current.srcObject = stream;
+          void videoRef.current.play().catch(() => {
+            // Autoplay fallback ignored
+          });
+        }
+      } catch {
+        if (!cancelled) {
+          setCaptureError('Unable to capture the selected window.');
+        }
+      }
+    };
+
+    void startCapture();
+
+    return () => {
+      cancelled = true;
+      if (activeStream) {
+        activeStream.getTracks().forEach((t) => t.stop());
+      }
+      if (videoRef.current) {
+        videoRef.current.srcObject = null;
+      }
+    };
+  }, [screenShare.active, screenShare.sourceId]);
+
+  const cropTop = Math.max(0, Math.min(20, screenShare.cropTopPct || 0));
+  const videoStyle: React.CSSProperties =
+    cropTop > 0
+      ? {
+          height: `${100 / (1 - cropTop / 100)}%`,
+          transform: `translateY(-${cropTop}%)`,
+        }
+      : {};
+
+  return (
+    <div className="stage-canvas stage-canvas--screen-share">
+      {captureError ? (
+        <div className="stage-screen-share-error">
+          <strong>{screenShare.sourceName || 'Shared Window'}</strong>
+          <span>{captureError}</span>
+        </div>
+      ) : (
+        <video
+          ref={videoRef}
+          className="stage-screen-share-video"
+          style={videoStyle}
+          autoPlay
+          playsInline
+          muted
+        />
       )}
     </div>
   );
@@ -1057,6 +1157,20 @@ export const OutputStage: React.FC<OutputStageProps> = ({
           useLogoOnProgramCards={snapshot.useLogoOnProgramCards}
           viewerAdjust={snapshot.viewerAdjust}
         />
+        {role === 'monitor' && <StageAlertBanner alert={snapshot.stageAlert} />}
+      </div>
+    );
+  }
+
+  // Live Window / Screen Share (works under Black/Logo/Clear emergency overlays)
+  if (
+    snapshot.screenShare?.active &&
+    snapshot.screenShare.sourceId &&
+    (role === 'tv' || snapshot.screenShare.target === 'both')
+  ) {
+    return (
+      <div className="stage-viewport">
+        <ScreenShareOutputView screenShare={snapshot.screenShare} />
         {role === 'monitor' && <StageAlertBanner alert={snapshot.stageAlert} />}
       </div>
     );
