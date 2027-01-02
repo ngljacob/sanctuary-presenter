@@ -9664,3 +9664,117 @@ html[data-ui-theme='pink'] .search-wrap--focused .search-input {
   flex-direction: column;
   gap: 10px;
 }
+
+/* ===========================
+   MULTI-SPEAKER AUDIO PICKER
+   =========================== */
+
+.multi-speaker-anchor {
+  position: relative;
+  flex-shrink: 0;
+}
+
+.multi-speaker-btn {
+  height: 28px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0 9px;
+  border-radius: 6px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-elevated);
+  color: var(--text-secondary);
+  font-size: 11.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: all 120ms ease;
+}
+
+.multi-speaker-btn:hover {
+  border-color: var(--border-strong);
+  color: var(--text-primary);
+}
+
+.multi-speaker-btn--active {
+  background: rgba(16, 185, 129, 0.16);
+  border-color: rgba(16, 185, 129, 0.5);
+  color: #34d399;
+}
+
+.multi-speaker-popover {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  right: 0;
+  width: 280px;
+  padding: 12px;
+  border-radius: 10px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-strong);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.45);
+  z-index: 80;
+}
+
+.multi-speaker-popover-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.multi-speaker-popover-head strong {
+  display: block;
+  font-size: 12.5px;
+  color: var(--text-primary);
+}
+
+.multi-speaker-popover-head small {
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+
+.multi-speaker-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  max-height: 220px;
+  overflow-y: auto;
+}
+
+.multi-speaker-option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 7px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-elevated);
+  color: var(--text-primary);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.multi-speaker-option--checked {
+  border-color: rgba(16, 185, 129, 0.45);
+  background: rgba(16, 185, 129, 0.1);
+}
+
+.multi-speaker-option span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.multi-speaker-primary-tag {
+  font-style: normal;
+  font-size: 10px;
+  font-weight: 600;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(217, 164, 65, 0.2);
+  color: var(--accent-gold);
+  flex-shrink: 0;
+}

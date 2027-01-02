@@ -392,6 +392,52 @@ const PHONE_AUDIO_SINK_ID = '__phone_remote__';
       return '';
     }
   });
+  const [extraAudioSinkIds, setExtraAudioSinkIds] = useState<string[]>(() => {
+    try {
+      const raw = localStorage.getItem('sanctuary:extra-audio-sink-ids');
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) {
+          return parsed.filter((id): id is string => typeof id === 'string');
+        }
+      }
+    } catch {
+      // Ignore storage errors
+    }
+    return [];
+  });
+  const [showMultiSpeakerMenu, setShowMultiSpeakerMenu] = useState(false);
+
+  const allSelectedAudioIds = useMemo(
+    () => Array.from(new Set([selectedAudioSinkId, ...extraAudioSinkIds])),
+    [selectedAudioSinkId, extraAudioSinkIds]
+  );
+  const audioToPhone = allSelectedAudioIds.includes(PHONE_AUDIO_SINK_ID);
+  const physicalAudioSinkIds = useMemo(
+    () => allSelectedAudioIds.filter((id) => id !== PHONE_AUDIO_SINK_ID),
+    [allSelectedAudioIds]
+  );
+  const muteLaptopAudio = physicalAudioSinkIds.length === 0;
+  const primaryPhysicalSinkId = physicalAudioSinkIds[0] || undefined;
+  const extraPhysicalSinkIds = useMemo(
+    () => physicalAudioSinkIds.slice(1),
+    [physicalAudioSinkIds]
+  );
+
+  const toggleExtraAudioSink = (sinkId: string) => {
+    if (sinkId === selectedAudioSinkId) {
+      // If user unchecks the primary speaker while extra speakers exist, promote the first extra to primary
+      if (extraAudioSinkIds.length > 0) {
+        const [nextPrimary, ...rest] = extraAudioSinkIds;
+        setSelectedAudioSinkId(nextPrimary);
+        setExtraAudioSinkIds(rest);
+      }
+      return;
+    }
+    setExtraAudioSinkIds((prev) =>
+      prev.includes(sinkId) ? prev.filter((id) => id !== sinkId) : [...prev, sinkId]
+    );
+  };
   const [showAddModal, setShowAddModal] = useState(false);
   const [pendingAttachPartId, setPendingAttachPartId] = useState<string | null>(null);
   const [programModalState, setProgramModalState] = useState<{
@@ -748,10 +794,11 @@ const PHONE_AUDIO_SINK_ID = '__phone_remote__';
   useEffect(() => {
     try {
       localStorage.setItem('sanctuary:audio-sink-id', selectedAudioSinkId);
+      localStorage.setItem('sanctuary:extra-audio-sink-ids', JSON.stringify(extraAudioSinkIds));
     } catch {
       // Ignore
     }
-  }, [selectedAudioSinkId]);
+  }, [selectedAudioSinkId, extraAudioSinkIds]);
 
   // Fetch initial display status and listen for live plug/unplug events
   useEffect(() => {
@@ -1102,7 +1149,7 @@ const PHONE_AUDIO_SINK_ID = '__phone_remote__';
       activeRoute,
       videoTime: remoteVideoSec,
       videoDuration: liveVideoProgress.duration || 0,
-      audioToPhone: selectedAudioSinkId === PHONE_AUDIO_SINK_ID,
+      audioToPhone,
       volume: state.volume,
       isMuted: state.isMuted,
       liveItemId: state.liveTv?.itemId ?? null,
@@ -1155,6 +1202,7 @@ const PHONE_AUDIO_SINK_ID = '__phone_remote__';
     remoteVideoSec,
     liveVideoProgress.duration,
     selectedAudioSinkId,
+    audioToPhone,
     state.volume,
     state.isMuted,
   ]);
@@ -4995,17 +5043,10 @@ const PHONE_AUDIO_SINK_ID = '__phone_remote__';
             >
               <OutputStage
                 role="tv"
-                snapshot={
-                  selectedAudioSinkId === PHONE_AUDIO_SINK_ID
-                    ? { ...snapshot, isMuted: true }
-                    : snapshot
-                }
+                snapshot={muteLaptopAudio ? { ...snapshot, isMuted: true } : snapshot}
                 isPreview
-                audioSinkId={
-                  selectedAudioSinkId && selectedAudioSinkId !== PHONE_AUDIO_SINK_ID
-                    ? selectedAudioSinkId
-                    : undefined
-                }
+                audioSinkId={primaryPhysicalSinkId}
+                extraAudioSinkIds={extraPhysicalSinkIds}
                 onVideoProgress={(current, duration) => {
                   setLiveVideoProgress({ current, duration });
                   if (duration > 0 && current < duration - 0.8 && liveVideoEnded) {
@@ -5088,17 +5129,10 @@ const PHONE_AUDIO_SINK_ID = '__phone_remote__';
             >
               <OutputStage
                 role="monitor"
-                snapshot={
-                  selectedAudioSinkId === PHONE_AUDIO_SINK_ID
-                    ? { ...snapshot, isMuted: true }
-                    : snapshot
-                }
+                snapshot={muteLaptopAudio ? { ...snapshot, isMuted: true } : snapshot}
                 isPreview
-                audioSinkId={
-                  selectedAudioSinkId && selectedAudioSinkId !== PHONE_AUDIO_SINK_ID
-                    ? selectedAudioSinkId
-                    : undefined
-                }
+                audioSinkId={primaryPhysicalSinkId}
+                extraAudioSinkIds={extraPhysicalSinkIds}
                 onVideoProgress={
                   (snapshot.mode === 'choir' && snapshot.tvSlide?.choirVideoUrl) ||
                   (snapshot.mode === 'separate' &&
@@ -5768,9 +5802,13 @@ const PHONE_AUDIO_SINK_ID = '__phone_remote__';
             <select
               className="audio-output-select"
               value={selectedAudioSinkId}
-              onChange={(e) => setSelectedAudioSinkId(e.target.value)}
-              title="Choose where video/music audio plays: laptop speakers, headphones, or your connected phone"
-              aria-label="Audio output device"
+              onChange={(e) => {
+                const next = e.target.value;
+                setSelectedAudioSinkId(next);
+                setExtraAudioSinkIds((prev) => prev.filter((id) => id !== next));
+              }}
+              title="Choose primary audio output: laptop speakers, HDMI TV, sound mixer, headphones, or phone"
+              aria-label="Primary audio output device"
             >
               <option value="">Laptop Sound (Default)</option>
               <option value={PHONE_AUDIO_SINK_ID}>
@@ -5784,6 +5822,91 @@ const PHONE_AUDIO_SINK_ID = '__phone_remote__';
                   </option>
                 ))}
             </select>
+
+            <div className="multi-speaker-anchor">
+              <button
+                type="button"
+                className={`multi-speaker-btn ${
+                  allSelectedAudioIds.length > 1 ? 'multi-speaker-btn--active' : ''
+                }`}
+                onClick={() => setShowMultiSpeakerMenu((prev) => !prev)}
+                title="Send audio to 2 or more speakers simultaneously (e.g., PA Mixer + HDMI TV + Phone)"
+                aria-expanded={showMultiSpeakerMenu}
+              >
+                <Volume2 size={13} />
+                <span>
+                  {allSelectedAudioIds.length > 1
+                    ? `${allSelectedAudioIds.length} Speakers`
+                    : '+ Multi'}
+                </span>
+              </button>
+
+              {showMultiSpeakerMenu && (
+                <div
+                  className="multi-speaker-popover"
+                  role="dialog"
+                  aria-label="Multi-speaker audio outputs"
+                >
+                  <div className="multi-speaker-popover-head">
+                    <div>
+                      <strong>Multi-Speaker Output</strong>
+                      <small>Check 2+ speakers to play audio together</small>
+                    </div>
+                    <button
+                      type="button"
+                      className="icon-btn icon-btn--xs"
+                      onClick={() => setShowMultiSpeakerMenu(false)}
+                      aria-label="Close multi-speaker menu"
+                    >
+                      <X size={13} />
+                    </button>
+                  </div>
+
+                  <div className="multi-speaker-list">
+                    {[
+                      { id: '', label: 'Laptop Sound (Default)' },
+                      { id: PHONE_AUDIO_SINK_ID, label: 'Phone Speaker / Earphone' },
+                      ...audioOutputs
+                        .filter((d) => d.deviceId !== 'default')
+                        .map((d) => ({ id: d.deviceId, label: d.label })),
+                    ].map((opt) => {
+                      const isChecked = allSelectedAudioIds.includes(opt.id);
+                      const isOnlyOne = isChecked && allSelectedAudioIds.length === 1;
+                      return (
+                        <label
+                          key={opt.id || 'default'}
+                          className={`multi-speaker-option ${
+                            isChecked ? 'multi-speaker-option--checked' : ''
+                          }`}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={isChecked}
+                            disabled={isOnlyOne}
+                            onChange={() => toggleExtraAudioSink(opt.id)}
+                          />
+                          <span>{opt.label}</span>
+                          {opt.id === selectedAudioSinkId && (
+                            <em className="multi-speaker-primary-tag">Primary</em>
+                          )}
+                        </label>
+                      );
+                    })}
+                  </div>
+
+                  {allSelectedAudioIds.length > 1 && (
+                    <button
+                      type="button"
+                      className="btn btn--secondary btn--sm btn--full"
+                      style={{ marginTop: 8 }}
+                      onClick={() => setExtraAudioSinkIds([])}
+                    >
+                      Reset to Single Speaker Only
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
           </div>
         </div>
 

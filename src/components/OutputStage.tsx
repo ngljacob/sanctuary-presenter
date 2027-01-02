@@ -28,6 +28,8 @@ interface OutputStageProps {
   isPreview?: boolean;
   /** Optional Web Audio output device ID (e.g. laptop headphone jack / USB sound mixer) */
   audioSinkId?: string;
+  /** Optional additional output device IDs for simultaneous multi-speaker playback */
+  extraAudioSinkIds?: string[];
   onVideoProgress?: (currentTime: number, duration: number) => void;
   onVideoEnded?: () => void;
 }
@@ -291,6 +293,7 @@ const SyncedVideoPlayer: React.FC<{
   volume: number;
   muted: boolean;
   audioSinkId?: string;
+  extraAudioSinkIds?: string[];
   startTime?: number;
   seekCommand?: VideoSeekCommand | null;
   syncTime?: number;
@@ -303,6 +306,7 @@ const SyncedVideoPlayer: React.FC<{
   volume,
   muted,
   audioSinkId,
+  extraAudioSinkIds,
   startTime = 0,
   seekCommand,
   syncTime,
@@ -311,22 +315,115 @@ const SyncedVideoPlayer: React.FC<{
   onEnded,
 }) => {
   const videoRef = useRef<HTMLVideoElement>(null);
+  const mirrorAudiosRef = useRef<HTMLAudioElement[]>([]);
   const lastAppliedSeq = useRef<number>(-1);
+  const extraSinksKey = (extraAudioSinkIds ?? []).join('|');
 
   useEffect(() => {
     const el = videoRef.current;
     if (!el) return;
+    const normalizedVol = Math.max(0, Math.min(1, volume / 100));
     el.muted = muted;
-    el.volume = Math.max(0, Math.min(1, volume / 100));
+    el.volume = normalizedVol;
+    for (const mirror of mirrorAudiosRef.current) {
+      mirror.muted = muted;
+      mirror.volume = normalizedVol;
+    }
   }, [muted, volume]);
 
   useEffect(() => {
     const el = videoRef.current as (HTMLVideoElement & { setSinkId?: (id: string) => Promise<void> }) | null;
-    if (!el || !audioSinkId || typeof el.setSinkId !== 'function') return;
-    void el.setSinkId(audioSinkId).catch(() => {
+    if (!el || typeof el.setSinkId !== 'function') return;
+    const targetSink = audioSinkId || 'default';
+    void el.setSinkId(targetSink).catch(() => {
       // Ignore if selected device is no longer connected
     });
   }, [audioSinkId, src]);
+
+  // Multi-speaker audio mirroring: route the live video audio stream to each extra selected speaker
+  useEffect(() => {
+    const el = videoRef.current as
+      | (HTMLVideoElement & {
+          captureStream?: () => MediaStream;
+          mozCaptureStream?: () => MediaStream;
+        })
+      | null;
+    const sinkList = extraAudioSinkIds ?? [];
+
+    const cleanupMirrors = () => {
+      for (const a of mirrorAudiosRef.current) {
+        try {
+          a.pause();
+          a.srcObject = null;
+        } catch {
+          // Ignore cleanup errors
+        }
+      }
+      mirrorAudiosRef.current = [];
+    };
+
+    if (!el || muted || sinkList.length === 0) {
+      cleanupMirrors();
+      return;
+    }
+
+    let cancelled = false;
+    const attachMirrors = () => {
+      if (cancelled || !el) return;
+      cleanupMirrors();
+      try {
+        const captured =
+          typeof el.captureStream === 'function'
+            ? el.captureStream()
+            : typeof el.mozCaptureStream === 'function'
+              ? el.mozCaptureStream()
+              : null;
+        if (!captured) return;
+        const audioTracks = captured.getAudioTracks();
+        if (audioTracks.length === 0) return;
+
+        const audioOnlyStream = new MediaStream(audioTracks);
+        const normalizedVol = Math.max(0, Math.min(1, volume / 100));
+
+        const created: HTMLAudioElement[] = [];
+        for (const sinkId of sinkList) {
+          const mirror = new Audio() as HTMLAudioElement & {
+            setSinkId?: (id: string) => Promise<void>;
+          };
+          mirror.srcObject = audioOnlyStream;
+          mirror.volume = normalizedVol;
+          mirror.muted = muted;
+          if (typeof mirror.setSinkId === 'function') {
+            void mirror.setSinkId(sinkId || 'default').catch(() => {
+              // Ignore if extra device disconnected
+            });
+          }
+          void mirror.play().catch(() => {
+            // Autoplay fallback ignored
+          });
+          created.push(mirror);
+        }
+        mirrorAudiosRef.current = created;
+      } catch {
+        // Ignore if captureStream is unavailable for this media source
+      }
+    };
+
+    const onReady = () => attachMirrors();
+    if (el.readyState >= 2) {
+      attachMirrors();
+    }
+    el.addEventListener('canplay', onReady);
+    el.addEventListener('play', onReady);
+
+    return () => {
+      cancelled = true;
+      el.removeEventListener('canplay', onReady);
+      el.removeEventListener('play', onReady);
+      cleanupMirrors();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [extraSinksKey, muted, src]);
 
   useEffect(() => {
     const el = videoRef.current;
@@ -978,9 +1075,10 @@ const ChoirMonitorView: React.FC<{
   volume: number;
   muted: boolean;
   audioSinkId?: string;
+  extraAudioSinkIds?: string[];
   seekCommand: VideoSeekCommand | null;
   onProgress?: (currentTime: number, duration: number) => void;
-}> = ({ resolved, nextSlide, isPlaying, volume, muted, audioSinkId, seekCommand, onProgress }) => {
+}> = ({ resolved, nextSlide, isPlaying, volume, muted, audioSinkId, extraAudioSinkIds, seekCommand, onProgress }) => {
   // When a Choir Notes Video is attached, play it fullscreen on the Choir Monitor
   // while the TV shows clean matching lyrics!
   if (resolved?.choirVideoUrl) {
@@ -992,6 +1090,7 @@ const ChoirMonitorView: React.FC<{
           volume={volume}
           muted={muted}
           audioSinkId={audioSinkId}
+          extraAudioSinkIds={extraAudioSinkIds}
           startTime={resolved.choirVideoStartTime}
           seekCommand={seekCommand}
           label={resolved.choirVideoFileName ?? resolved.itemTitle}
@@ -1077,6 +1176,7 @@ export const OutputStage: React.FC<OutputStageProps> = ({
   snapshot,
   isPreview = false,
   audioSinkId,
+  extraAudioSinkIds,
   onVideoProgress,
   onVideoEnded,
 }) => {
@@ -1225,6 +1325,7 @@ export const OutputStage: React.FC<OutputStageProps> = ({
             volume={snapshot.volume}
             muted={isExternalOutput || snapshot.isMuted}
             audioSinkId={audioSinkId}
+            extraAudioSinkIds={isExternalOutput ? undefined : extraAudioSinkIds}
             startTime={snapshot.tvSlide.videoStartTime}
             seekCommand={snapshot.videoSeek}
             syncTime={isExternalOutput ? snapshot.videoSyncTime : undefined}
@@ -1273,6 +1374,7 @@ export const OutputStage: React.FC<OutputStageProps> = ({
           // Choir Notes Video plays audio cleanly from the Laptop Operator Console (zero echo!)
           muted={isExternalOutput || snapshot.isMuted}
           audioSinkId={audioSinkId}
+          extraAudioSinkIds={isExternalOutput ? undefined : extraAudioSinkIds}
           seekCommand={snapshot.videoSeek}
           onProgress={onVideoProgress}
         />
@@ -1292,6 +1394,7 @@ export const OutputStage: React.FC<OutputStageProps> = ({
             volume={snapshot.volume}
             muted={isExternalOutput || snapshot.isMuted || tvAlsoPlayingVideo}
             audioSinkId={audioSinkId}
+            extraAudioSinkIds={isExternalOutput || tvAlsoPlayingVideo ? undefined : extraAudioSinkIds}
             startTime={snapshot.monitorSlide.videoStartTime}
             seekCommand={snapshot.videoSeek}
             label={snapshot.monitorSlide.videoFileName ?? snapshot.monitorSlide.itemTitle}
