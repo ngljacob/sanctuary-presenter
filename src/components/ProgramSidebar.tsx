@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import {
   CheckCircle2,
   GripVertical,
+  ListPlus,
   Pencil,
   Plus,
   Printer,
@@ -20,6 +21,7 @@ interface ProgramSidebarProps {
   onSelectPart: (partId: string) => void;
   onGoLivePart: (partId: string) => void;
   onEditPart: (part: ProgramPart) => void;
+  onInsertToServiceOrder: (part: ProgramPart) => void;
   onRemovePart: (partId: string) => void;
   onAddPart: () => void;
   onOpenBulletinMaker: () => void;
@@ -35,6 +37,7 @@ export const ProgramSidebar: React.FC<ProgramSidebarProps> = ({
   onSelectPart,
   onGoLivePart,
   onEditPart,
+  onInsertToServiceOrder,
   onRemovePart,
   onAddPart,
   onOpenBulletinMaker,
@@ -148,6 +151,20 @@ export const ProgramSidebar: React.FC<ProgramSidebarProps> = ({
               </div>
 
               <div className="program-row-actions">
+                {!linkedItem && (
+                  <button
+                    type="button"
+                    className="program-insert-btn"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onInsertToServiceOrder(part);
+                    }}
+                    title={`Insert "${part.name}" into Service Order`}
+                    aria-label={`Insert ${part.name} into Service Order`}
+                  >
+                    <ListPlus size={12} />
+                  </button>
+                )}
                 <button
                   type="button"
                   className="program-edit-btn"

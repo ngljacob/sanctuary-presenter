@@ -50,6 +50,13 @@ export const INITIAL_SERVICE_ITEMS: ServiceItem[] = [
     type: 'hymn',
     slides: [],
   },
+  {
+    id: 'svc-hymn-3',
+    title: 'Hymn 3',
+    subtitle: 'Select from Baptist Hymnal, import, or enter lyrics',
+    type: 'hymn',
+    slides: [],
+  },
 ];
 
 export const RESOURCE_LIBRARY: Record<ResourceTab, ServiceItem[]> = {

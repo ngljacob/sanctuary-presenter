@@ -293,6 +293,64 @@ export function loadPersistedPresentationState(): PresentationState {
       }
     }
 
+    // One-time migration: add "Hymn 3" right after "Praise God" in both Church Program and Service Order
+    const HYMN3_MIGRATION_KEY = 'sanctuary:migrated-hymn-3-v1';
+    if (!window.localStorage.getItem(HYMN3_MIGRATION_KEY)) {
+      const hasProgHymn3 = program.some(
+        (p) => p.id === 'prog-hymn-3' || p.name.trim().toLowerCase() === 'hymn 3'
+      );
+      if (!hasProgHymn3) {
+        const hymn3ProgDefault = fallback.program.find((p) => p.id === 'prog-hymn-3');
+        if (hymn3ProgDefault) {
+          const praiseIdx = program.findIndex(
+            (p) => p.id === 'prog-praise-god' || p.name.trim().toLowerCase() === 'praise god'
+          );
+          if (praiseIdx >= 0) {
+            program = [
+              ...program.slice(0, praiseIdx + 1),
+              { ...hymn3ProgDefault },
+              ...program.slice(praiseIdx + 1),
+            ];
+          } else {
+            program = [...program, { ...hymn3ProgDefault }];
+          }
+        }
+      }
+
+      const hasSvcHymn3 = rawItems.some(
+        (i) => i.id === 'svc-hymn-3' || i.title.trim().toLowerCase().startsWith('hymn 3')
+      );
+      if (!hasSvcHymn3) {
+        const hymn3ItemDefault = fallback.items.find((i) => i.id === 'svc-hymn-3');
+        if (hymn3ItemDefault) {
+          const praiseItemIdx = rawItems.findIndex(
+            (i) => i.id === 'svc-praise-god' || i.title.trim().toLowerCase().startsWith('praise god')
+          );
+          if (praiseItemIdx >= 0) {
+            rawItems = [
+              ...rawItems.slice(0, praiseItemIdx + 1),
+              { ...hymn3ItemDefault },
+              ...rawItems.slice(praiseItemIdx + 1),
+            ];
+          } else {
+            rawItems = [...rawItems, { ...hymn3ItemDefault }];
+          }
+          program = program.map((p) =>
+            (p.id === 'prog-hymn-3' || p.name.trim().toLowerCase() === 'hymn 3') &&
+            !p.linkedItemId
+              ? { ...p, linkedItemId: 'svc-hymn-3' }
+              : p
+          );
+        }
+      }
+
+      try {
+        window.localStorage.setItem(HYMN3_MIGRATION_KEY, '1');
+      } catch {
+        // ignore storage quota errors
+      }
+    }
+
     const savedName =
       typeof saved.churchName === 'string' &&
       saved.churchName !== 'Grace Community Church'

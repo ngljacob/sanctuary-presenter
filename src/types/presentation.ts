@@ -244,9 +244,19 @@ export interface ServiceItem {
   slides: Slide[];
 }
 
+export type ProgramPartType =
+  | 'holding'
+  | 'hymn'
+  | 'special-number'
+  | 'scripture'
+  | 'choir'
+  | 'sermon'
+  | 'media';
+
 export interface ProgramPart {
   id: string;
   name: string;
+  partType?: ProgramPartType;
   leader?: string;
   linkedItemId: string | null;
   preferredMode?: ScreenMode;

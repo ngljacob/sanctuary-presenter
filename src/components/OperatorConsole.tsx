@@ -2105,6 +2105,7 @@ const PHONE_AUDIO_SINK_ID = '__phone_remote__';
   const getSlotTitlePrefix = (itemId: string): string | undefined => {
     if (itemId === 'svc-hymn-1') return 'Hymn 1';
     if (itemId === 'svc-hymn-2') return 'Hymn 2';
+    if (itemId === 'svc-hymn-3') return 'Hymn 3';
     if (itemId === 'svc-responsive-reading') return 'Responsive Reading';
     return undefined;
   };
@@ -2258,7 +2259,13 @@ const PHONE_AUDIO_SINK_ID = '__phone_remote__';
 
   const handleClearHymnLyrics = (item: ServiceItem) => {
     const baseLabel =
-      item.id === 'svc-hymn-1' ? 'Hymn 1' : item.id === 'svc-hymn-2' ? 'Hymn 2' : item.title;
+      item.id === 'svc-hymn-1'
+        ? 'Hymn 1'
+        : item.id === 'svc-hymn-2'
+          ? 'Hymn 2'
+          : item.id === 'svc-hymn-3'
+            ? 'Hymn 3'
+            : item.title;
     dispatch({
       type: 'UPDATE_ITEM',
       itemId: item.id,
@@ -2880,6 +2887,66 @@ const PHONE_AUDIO_SINK_ID = '__phone_remote__';
               onSelectPart={(partId) => dispatch({ type: 'SELECT_PROGRAM_PART', partId })}
               onGoLivePart={(partId) => dispatch({ type: 'GO_LIVE_PROGRAM_PART', partId })}
               onEditPart={(part) => setProgramModalState({ open: true, part })}
+              onInsertToServiceOrder={(part) => {
+                const lower = part.name.toLowerCase();
+                let itemType: ServiceItemType = 'program-card';
+                let subtitle = part.fallbackSubtext || 'Inserted from Church Program';
+                let slides: Slide[] = [];
+
+                if (part.partType === 'hymn' || lower.includes('hymn') || lower.includes('praise')) {
+                  itemType = 'hymn';
+                  subtitle = 'Select from Baptist Hymnal, import, or enter lyrics';
+                } else if (part.partType === 'special-number' || lower.includes('special')) {
+                  itemType = 'hymn';
+                  subtitle = part.leader
+                    ? `Special Number · ${part.leader}`
+                    : 'Special Number — add lyrics or attach music/video';
+                } else if (
+                  part.partType === 'scripture' ||
+                  lower.includes('reading') ||
+                  lower.includes('scripture')
+                ) {
+                  itemType = 'scripture';
+                  subtitle = 'Choose passage from Bible · Leader & Congregation';
+                } else if (part.partType === 'choir' || lower.includes('choir')) {
+                  itemType = 'choir';
+                  subtitle = 'TV: Add choir lyrics · Monitor: Attach choir video';
+                } else if (
+                  part.partType === 'sermon' ||
+                  lower.includes('message') ||
+                  lower.includes('sermon')
+                ) {
+                  itemType = 'sermon';
+                  subtitle = 'Import PowerPoint, Word, or PDF, or create slides';
+                } else if (part.partType === 'media' || lower.includes('video')) {
+                  itemType = 'media';
+                  subtitle = 'Attach a video or audio file when ready';
+                } else {
+                  slides = [
+                    {
+                      id: `prog-slide-${Date.now()}`,
+                      label: part.name,
+                      heading: part.fallbackHeading || part.name,
+                      lines: part.fallbackSubtext ? [part.fallbackSubtext] : [],
+                    },
+                  ];
+                }
+
+                const newItem: ServiceItem = {
+                  id: `svc-from-prog-${Date.now()}`,
+                  title: part.name,
+                  subtitle,
+                  type: itemType,
+                  author: part.leader,
+                  slides,
+                };
+                dispatch({
+                  type: 'ADD_ITEM',
+                  item: newItem,
+                  selectImmediately: true,
+                  attachToProgramPartId: part.id,
+                });
+              }}
               onRemovePart={(partId) => dispatch({ type: 'REMOVE_PROGRAM_PART', partId })}
               onAddPart={() => setProgramModalState({ open: true, part: null })}
               onOpenBulletinMaker={() => setShowBulletinMaker(true)}
@@ -6019,13 +6086,21 @@ const PHONE_AUDIO_SINK_ID = '__phone_remote__';
           items={state.items}
           themeId={state.themeId}
           churchName={state.churchName}
-          onSave={(savedPart, isNew) => {
+          onSave={(savedPart, isNew, newServiceItem) => {
             if (isNew) {
               dispatch({
                 type: 'ADD_PROGRAM_PART',
-                part: savedPart,
-                selectImmediately: true,
+                part: newServiceItem ? { ...savedPart, linkedItemId: null } : savedPart,
+                selectImmediately: !newServiceItem,
               });
+              if (newServiceItem) {
+                dispatch({
+                  type: 'ADD_ITEM',
+                  item: newServiceItem,
+                  selectImmediately: true,
+                  attachToProgramPartId: savedPart.id,
+                });
+              }
             } else {
               dispatch({
                 type: 'UPDATE_PROGRAM_PART',

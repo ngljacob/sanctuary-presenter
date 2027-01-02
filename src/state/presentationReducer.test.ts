@@ -227,6 +227,7 @@ describe('presentationReducer (Stage 1 core behavior)', () => {
       'Offertory Prayer',
       'Offering',
       'Praise God',
+      'Hymn 3',
       'Closing Prayer',
     ]);
 

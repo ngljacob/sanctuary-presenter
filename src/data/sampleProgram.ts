@@ -14,7 +14,8 @@ import { ProgramPart } from '../types/presentation';
  * 10. Offertory Prayer (holding words)
  * 11. Offering (holding words)
  * 12. Praise God (song)
- * 13. Closing Prayer (holding words)
+ * 13. Hymn 3 (separate file #3)
+ * 14. Closing Prayer (holding words)
  */
 export const INITIAL_CHURCH_PROGRAM: ProgramPart[] = [
   {
@@ -136,6 +137,17 @@ export const INITIAL_CHURCH_PROGRAM: ProgramPart[] = [
     fallbackHeading: 'Praise God',
     fallbackSubtext: 'Doxology',
     stageNotes: 'Congregation stands to sing Praise God.',
+  },
+  {
+    id: 'prog-hymn-3',
+    name: 'Hymn 3',
+    partType: 'hymn',
+    leader: 'Congregation',
+    linkedItemId: 'svc-hymn-3',
+    preferredMode: 'same',
+    fallbackHeading: 'Hymn 3',
+    fallbackSubtext: 'Attach third hymn file (lyrics or video).',
+    stageNotes: 'Third congregational hymn after Praise God.',
   },
   {
     id: 'prog-closing-prayer',
