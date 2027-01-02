@@ -261,6 +261,32 @@ export class DisplayManager {
     if (isPhysicalFullscreen) {
       win.setAlwaysOnTop(true, 'screen-saver');
       win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+
+      const keepOutputLockedOnTop = () => {
+        if (this.isShuttingDown || this.outputWindows[role] !== win || win.isDestroyed()) {
+          return;
+        }
+        const currentDisplay = this.getAssignedDisplay(role) ?? display;
+        if (win.isMinimized()) {
+          win.restore();
+        }
+        if (currentDisplay) {
+          win.setBounds(currentDisplay.bounds);
+        }
+        win.setAlwaysOnTop(true, 'screen-saver');
+        if (!win.isVisible()) {
+          win.showInactive();
+        }
+      };
+
+      // Prevent Win+D ("Show Desktop"), Alt+Tab, or other apps from hiding or covering the church TV / Monitor
+      win.on('minimize', keepOutputLockedOnTop);
+      win.on('hide', keepOutputLockedOnTop);
+      win.on('blur', () => {
+        if (!this.isShuttingDown && this.outputWindows[role] === win && !win.isDestroyed()) {
+          win.setAlwaysOnTop(true, 'screen-saver');
+        }
+      });
     }
 
     win.once('ready-to-show', () => {
