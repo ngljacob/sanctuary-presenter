@@ -9709,9 +9709,9 @@ html[data-ui-theme='pink'] .search-wrap--focused .search-input {
   width: 280px;
   padding: 12px;
   border-radius: 10px;
-  background: var(--bg-surface);
+  background: var(--bg-panel);
   border: 1px solid var(--border-strong);
-  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.45);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.35);
   z-index: 80;
 }
 
